@@ -1,9 +1,10 @@
 //! Plays against the real server program over real sockets.
 
 use protocol::{
-    Account, Auth, ClientMessage, EndReason, MatchState, Profile, Refusal, ServerMessage, Side,
+    Account, Auth, ClientMessage, EndReason, MatchState, Refusal, ServerMessage, Side,
     CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, START_CROWNS, VERSION,
 };
+use ranking::{Identity, Name};
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -58,8 +59,8 @@ impl Server {
 
     fn join(&self, auth: Auth, name: &str) -> (Client, String, Account) {
         let mut client = self.connect();
-        let profile = Profile { name: name.into(), looks: vec![] };
-        client.send(&C::Hello { version: VERSION, auth, profile });
+        let identity = Identity { name: Name::new(name).unwrap(), ..Identity::default() };
+        client.send(&C::Hello { version: VERSION, auth, identity });
         match client.hear() {
             S::Welcome { token, account, playing: None, payments: false } => {
                 (client, token, account)
@@ -120,7 +121,7 @@ fn two_players_meet_and_play_to_mate() {
     a.send(&C::Search { minutes: 5 });
     b.send(&C::Search { minutes: 5 });
     let (state, other) = (a.started(), b.started());
-    assert_eq!((state.id, state.rival.profile.name.as_str()), (other.id, "Bob"));
+    assert_eq!((state.id, state.rival.name().as_str()), (other.id, "Bob"));
     let ada_is = state.you;
     let mut players = if ada_is == Side::White { [a, b] } else { [b, a] };
 
@@ -149,7 +150,7 @@ fn two_players_meet_and_play_to_mate() {
             _ => None,
         });
         assert_eq!(account.crowns, START_CROWNS + over.reward.total());
-        assert_eq!(account.card.rating, over.rating.unwrap().after);
+        assert_eq!(account.card.standing, over.rating.unwrap().after);
         if side == ada_is {
             ada_has = account.crowns;
         }
@@ -158,14 +159,14 @@ fn two_players_meet_and_play_to_mate() {
     // What was earned survives the server.
     server.restart();
     let (_, _, account) = server.join(Auth::Token(token), "Ada");
-    assert_eq!((account.crowns, account.card.rated_games), (ada_has, 1));
+    assert_eq!((account.crowns, account.card.standing.matches), (ada_has, 1));
 }
 
 #[test]
 fn bad_clients_hear_why() {
     let server = Server::start("bad");
     let mut old = server.connect();
-    let hello = C::Hello { version: 0, auth: Auth::New, profile: Profile::default() };
+    let hello = C::Hello { version: 0, auth: Auth::New, identity: Identity::default() };
     old.send(&hello);
     old.send(&C::Ping);
     assert_eq!(old.hear(), S::Refused { why: Refusal::Version });

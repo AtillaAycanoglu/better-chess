@@ -1,7 +1,7 @@
 //! Playing a friend: your friend code, the friend list and invites.
 
 use super::online::{card, no_connection, time_card};
-use super::{avatar, presence_text, OnlineSetup, Screen};
+use super::{presence_text, OnlineSetup, Screen};
 use crate::art::{self, Art};
 use crate::nav;
 use crate::net::{Net, SentInvite, Status};
@@ -277,7 +277,7 @@ impl Friend {
         if self.removing == Some(id) {
             ui.fill(area, theme::PANEL);
             let x = area.x + 18.0;
-            let (name, size) = ui.fit(&friend.card.profile.name, 25.0, Weight::Bold, 200.0);
+            let (name, size) = ui.fit(&friend.card.name(), 25.0, Weight::Bold, 200.0);
             ui.text_mid(&name, x, cy - 13.0, size, Weight::Bold, theme::TEXT, Align::Left);
             let color = theme::MUTED;
             let text = "Remove this friend?";
@@ -352,7 +352,7 @@ impl Friend {
                 }
             }
             Some(friend) => {
-                let name = friend.card.profile.name.to_uppercase();
+                let name = friend.card.name().to_uppercase();
                 let what = presence_text(friend.presence).0.to_uppercase();
                 ui.idle_button(button, &format!("{name} IS {what}"), 34.0);
             }
@@ -369,7 +369,8 @@ impl Friend {
             art::draw(picture, Rect::new(RIGHT, 228.0, COLUMN, 272.0), WHITE);
         }
         let friend = net.friends.iter().find(|f| f.card.id == invite.friend);
-        let name = friend.map_or("YOUR FRIEND", |f| &f.card.profile.name).to_uppercase();
+        let name =
+            friend.map_or_else(|| "YOUR FRIEND".to_owned(), |f| f.card.name().to_uppercase());
         let title = format!("WAITING FOR {name}");
         let (title, size) = ui.fit(&title, 52.0, Weight::BlackItalic, COLUMN - 10.0);
         ui.text_mid(&title, RIGHT, 542.0, size, Weight::BlackItalic, theme::TEXT, Align::Left);
@@ -393,11 +394,9 @@ fn heading(ui: &Ui, text: &str, cy: f32) {
 /// The picture and the name on the left of a row. The name ends before `end`.
 fn draw_person(ui: &Ui, art: &Art, area: Rect, card: &PlayerCard, color: Color, cy: f32, end: f32) {
     let picture = Rect::new(area.x + 18.0, area.y + 14.0, 48.0, 48.0);
-    ui.fill(picture, theme::hex(0x2A2545));
-    let tint = if color == theme::TEXT { theme::FAINT } else { theme::hex(0x6E678F) };
-    art.icon(avatar(&card.profile), picture.x + 7.0, picture.y + 7.0, 34.0, tint);
+    art.emblems.portrait(&card.identity, picture);
     let x = area.x + 82.0;
-    let (name, size) = ui.fit(&card.profile.name, 25.0, Weight::Bold, end - x);
+    let (name, size) = ui.fit(&card.name(), 25.0, Weight::Bold, end - x);
     ui.text_mid(&name, x, cy, size, Weight::Bold, color, Align::Left);
 }
 

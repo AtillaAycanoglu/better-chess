@@ -7,9 +7,10 @@ CREATE TABLE players (
     token_hash  BLOB    NOT NULL UNIQUE,
     friend_code TEXT    NOT NULL UNIQUE,
     name        TEXT    NOT NULL DEFAULT '',
-    looks       TEXT    NOT NULL DEFAULT '[]',
-    -- Whatever rating.rs writes.
-    rating      TEXT    NOT NULL,
+    -- `Identity::encode`, and the name again for sorting. Empty at first.
+    identity    TEXT    NOT NULL DEFAULT '',
+    -- `Standing::encode`.
+    standing    TEXT    NOT NULL,
     -- Always the sum of the player's ledger.
     crowns      INTEGER NOT NULL DEFAULT 0 CHECK (crowns BETWEEN 0 AND 4294967295),
     created     INTEGER NOT NULL,

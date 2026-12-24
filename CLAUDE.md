@@ -20,7 +20,8 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `friend`, `online`, `collection`, `settings`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `home`, `computer`, `friend`, `online`, `collection`, `settings`, `profile`, `store`, `crowns`,
+`match`, `victory`, `defeat`, `draw`. `BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi).
 Çevrimiçi oyun için `BC_SERVER=ws://127.0.0.1:7878` ile sunucunun adresi verilir. İki oyuncuyu aynı makinede denerken
 her birine ayrı `XDG_CONFIG_HOME` ver. `BC_NAME` oyuncunun adını değiştirir (yalnızca debug derlemesi).
 
@@ -29,10 +30,14 @@ her birine ayrı `XDG_CONFIG_HOME` ver. `BC_NAME` oyuncunun adını değiştirir
 - `crates/chess-core`: kurallar. `Board` tek bir konum, kopyalanır ve `apply` ile ilerler.
   `Game` bütün maç: hamleler, gösterim (SAN), sonuç. Grafik ve ağ bilmez; ileride sunucu da kullanacak.
 - `crates/chess-ai`: bilgisayar rakibi. `choose_move` ayrı bir iş parçacığında çağrılır, `stop` ile durur.
+- `crates/ranking`: puan, kademe, sezon, istatistik, başarım ve oyuncu kimliği kuralları. Dosya, grafik ve ağ bilmez;
+  istemci ve sunucu aynı kuralları kullanır.
 - `crates/sounds`: bütün sesleri ve müziği hesaplar, WAV döndürür. Hazır ses dosyası yok.
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `player.rs`: oyuncunun kimliği ve maç kaydından çıkan rank, istatistik, başarımlar. `history.rs`: maç kaydı
+  - `emblems.rs`: avatar, çerçeve, afiş ve rank armaları. `text_input.rs`: yazı alanı
   - `net.rs`: sunucu bağlantısı ve sunucunun son söyledikleri. Ekranlar alanlarını okur, `net.send` ile ister
   - `notices.rs`: sunucudan gelen kısa mesajlar, davet ve arama paneli
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt

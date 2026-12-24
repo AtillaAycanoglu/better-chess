@@ -1,13 +1,13 @@
 //! Everything that outlives the server, in one SQLite file.
 
 use crate::random;
-use crate::rating::{self, Rating};
 use crate::rewards::{reward, Case};
 use chess_core::Color;
 use protocol::{
-    Account, EndReason, Item, MatchId, PlayerCard, PlayerId, Problem, Profile, RatingChange,
-    Reward, START_CROWNS,
+    Account, EndReason, Item, MatchId, PlayerCard, PlayerId, Problem, RatingChange, Reward,
+    START_CROWNS,
 };
+use ranking::{Identity, Name, Score, Season, Standing};
 use rusqlite::types::Type;
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use sha2::{Digest, Sha256};
@@ -28,10 +28,12 @@ const DAY: u64 = 24 * 60 * 60;
 const CODE_LETTERS: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_LENGTH: usize = 8;
 
-const CARD: &str = "p.id, p.name, p.looks, p.rating";
+const CARD: &str = "p.id, p.identity, p.standing";
 
 pub struct Db {
     conn: Connection,
+    /// Standings are shown as they are in this season.
+    season: Season,
 }
 
 /// What came of asking somebody to be friends.
@@ -57,7 +59,7 @@ pub struct Finished {
 }
 
 /// What a finished match did to one player.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Settled {
     pub reward: Reward,
     pub rating: Option<RatingChange>,
@@ -89,7 +91,12 @@ impl Db {
             tx.pragma_update(None, "user_version", i + 1)?;
             tx.commit()?;
         }
-        Ok(Db { conn })
+        Ok(Db { conn, season: Season(0) })
+    }
+
+    /// Call before anything else whenever time has passed.
+    pub fn set_time(&mut self, now: u64) {
+        self.season = Season::at(now);
     }
 
     /// Makes an account and returns its secret, which is not kept here.
@@ -103,9 +110,9 @@ impl Db {
             }
         };
         tx.execute(
-            "INSERT INTO players (token_hash, friend_code, rating, created, seen)
+            "INSERT INTO players (token_hash, friend_code, standing, created, seen)
              VALUES (?1, ?2, ?3, ?4, ?4)",
-            params![hash(&token), code, Rating::new().to_text(), now],
+            params![hash(&token), code, Standing::new(Season::at(now)).encode(), now],
         )?;
         let id = tx.last_insert_rowid() as PlayerId;
         book(&tx, id, START_CROWNS.into(), "start", &format!("start/{id}"), now)?;
@@ -120,19 +127,17 @@ impl Db {
             .optional()
     }
 
-    /// Stores a cleaned profile and the time of the visit. Returns whether the
-    /// profile is new.
-    pub fn visit(&mut self, player: PlayerId, profile: &Profile, now: u64) -> Result<bool> {
+    /// Stores the identity and the time of the visit. Returns whether the
+    /// identity is new.
+    pub fn visit(&mut self, player: PlayerId, identity: &Identity, now: u64) -> Result<bool> {
         self.conn.execute("UPDATE players SET seen = ?2 WHERE id = ?1", params![player, now])?;
-        self.set_profile(player, profile)
+        self.set_identity(player, identity)
     }
 
-    pub fn set_profile(&mut self, player: PlayerId, profile: &Profile) -> Result<bool> {
-        let looks = serde_json::to_string(&profile.looks).expect("pairs of texts");
+    pub fn set_identity(&mut self, player: PlayerId, identity: &Identity) -> Result<bool> {
         let changed = self.conn.execute(
-            "UPDATE players SET name = ?2, looks = ?3
-             WHERE id = ?1 AND (name <> ?2 OR looks <> ?3)",
-            params![player, profile.name, looks],
+            "UPDATE players SET name = ?2, identity = ?3 WHERE id = ?1 AND identity <> ?3",
+            params![player, identity.name.to_string(), identity.encode()],
         )?;
         Ok(changed > 0)
     }
@@ -140,7 +145,7 @@ impl Db {
     pub fn card(&self, player: PlayerId) -> Result<PlayerCard> {
         self.conn
             .prepare_cached(&format!("SELECT {CARD} FROM players p WHERE p.id = ?1"))?
-            .query_row([player], card)
+            .query_row([player], |row| self.read_card(row))
     }
 
     pub fn account(&self, player: PlayerId) -> Result<Account> {
@@ -155,12 +160,25 @@ impl Db {
             ))?
             .query_row([player], |row| {
                 Ok(Account {
-                    card: card(row)?,
-                    friend_code: row.get(4)?,
-                    crowns: row.get(5)?,
+                    card: self.read_card(row)?,
+                    friend_code: row.get(3)?,
+                    crowns: row.get(4)?,
                     owned,
                 })
             })
+    }
+
+    /// Reads the columns of `CARD`.
+    fn read_card(&self, row: &Row) -> Result<PlayerCard> {
+        let id: PlayerId = row.get(0)?;
+        let mut identity = Identity::decode(&row.get::<_, String>(1)?).unwrap_or_default();
+        if identity.name == Name::default() {
+            // So that those who never picked a name can be told apart.
+            identity.name = Name::new(&format!("Player {id:04}")).unwrap_or_default();
+        }
+        let mut standing = read_standing(row, 2)?;
+        standing.enter(self.season);
+        Ok(PlayerCard { id, identity, standing })
     }
 
     // ---------- Friends.
@@ -172,7 +190,7 @@ impl Db {
                 "SELECT {CARD} FROM friends f JOIN players p ON p.id = f.friend
                  WHERE f.player = ?1 ORDER BY p.name COLLATE NOCASE, p.id"
             ))?
-            .query_map([player], card)?
+            .query_map([player], |row| self.read_card(row))?
             .collect()
     }
 
@@ -183,7 +201,7 @@ impl Db {
                 "SELECT {CARD} FROM friend_requests r JOIN players p ON p.id = r.sender
                  WHERE r.receiver = ?1 ORDER BY r.asked, p.id"
             ))?
-            .query_map([player], card)?
+            .query_map([player], |row| self.read_card(row))?
             .collect()
     }
 
@@ -334,22 +352,22 @@ impl Db {
         let tx = self.conn.transaction()?;
         let mut settled = [Settled::default(); 2];
         if finished.rated {
-            let before = [rating_of(&tx, players[0])?, rating_of(&tx, players[1])?];
+            let mut white = standing_of(&tx, players[0])?;
+            let mut black = standing_of(&tx, players[1])?;
             let score = match finished.winner {
-                Some(Color::White) => 1.0,
-                None => 0.5,
-                Some(Color::Black) => 0.0,
+                Some(Color::White) => Score::Win,
+                None => Score::Draw,
+                Some(Color::Black) => Score::Loss,
             };
-            let (white, black) = rating::after_match(before[0], before[1], score);
+            let (white, black) = ranking::play(&mut white, &mut black, score, ended);
             let pair_today = rated_today(&tx, players, ended)?;
-            for (color, after) in [(Color::White, white), (Color::Black, black)] {
+            for (color, change) in [(Color::White, white), (Color::Black, black)] {
                 let (i, player) = (color.index(), players[color.index()]);
                 tx.execute(
-                    "UPDATE players SET rating = ?2 WHERE id = ?1",
-                    params![player, after.to_text()],
+                    "UPDATE players SET standing = ?2 WHERE id = ?1",
+                    params![player, change.after.encode()],
                 )?;
-                settled[i].rating =
-                    Some(RatingChange { before: before[i].points(), after: after.points() });
+                settled[i].rating = Some(change.into());
                 let won = finished.winner == Some(color);
                 let first_win = format!("first-win/{player}/{}", ended / DAY);
                 let reward = reward(Case {
@@ -381,8 +399,8 @@ impl Db {
                 settled[i].reward = reward;
             }
         }
-        let [white, black] =
-            settled.map(|s| (s.rating.map(|r| r.before), s.rating.map(|r| r.after)));
+        let [white, black] = settled
+            .map(|s| (points(s.rating.map(|r| r.before)), points(s.rating.map(|r| r.after))));
         tx.execute(
             "INSERT INTO matches VALUES
              (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
@@ -412,32 +430,21 @@ fn hash(token: &str) -> [u8; 32] {
     Sha256::digest(token).into()
 }
 
-fn card(row: &Row) -> Result<PlayerCard> {
-    let id: PlayerId = row.get(0)?;
-    let mut name: String = row.get(1)?;
-    if name.is_empty() {
-        name = format!("Player {id:04}");
-    }
-    let looks: String = row.get(2)?;
-    let rating = read_rating(row, 3)?;
-    Ok(PlayerCard {
-        id,
-        profile: Profile { name, looks: serde_json::from_str(&looks).unwrap_or_default() },
-        rating: rating.points(),
-        rated_games: rating.games(),
-    })
-}
-
-fn read_rating(row: &Row, column: usize) -> Result<Rating> {
+fn read_standing(row: &Row, column: usize) -> Result<Standing> {
     let text: String = row.get(column)?;
-    Rating::from_text(&text).ok_or_else(|| {
-        let error = format!("not a rating: {text}").into();
+    Standing::decode(&text).ok_or_else(|| {
+        let error = format!("not a standing: {text}").into();
         rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error)
     })
 }
 
-fn rating_of(conn: &Connection, player: PlayerId) -> Result<Rating> {
-    conn.query_row("SELECT rating FROM players WHERE id = ?1", [player], |row| read_rating(row, 0))
+fn standing_of(conn: &Connection, player: PlayerId) -> Result<Standing> {
+    let sql = "SELECT standing FROM players WHERE id = ?1";
+    conn.query_row(sql, [player], |row| read_standing(row, 0))
+}
+
+fn points(standing: Option<Standing>) -> Option<i32> {
+    standing.map(|s| s.rating.points())
 }
 
 fn day_start(now: u64) -> u64 {
@@ -560,6 +567,7 @@ fn forget_requests(tx: &Transaction, a: PlayerId, b: PlayerId) -> Result<()> {
 mod tests {
     use super::*;
     use protocol::{item_by_id, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, PAID_MATCHES_PER_DAY};
+    use ranking::Change;
 
     const NOON: u64 = 20_000 * DAY + DAY / 2;
 
@@ -613,7 +621,7 @@ mod tests {
         assert_ne!(stored, token.as_bytes());
         let account = db.account(id).unwrap();
         assert_eq!(account.crowns, START_CROWNS);
-        assert_eq!(account.card.profile.name, "Player 0001");
+        assert_eq!(account.card.name(), "Player 0001");
         check_books(&db);
     }
 
@@ -717,13 +725,13 @@ mod tests {
     fn matches_change_ratings_and_pay() {
         let (mut db, p) = db_with(2);
         let [white, black] = db.record(&won_by_white(1, p[0], p[1], NOON)).unwrap();
-        assert_eq!(white.rating, Some(RatingChange { before: 1000, after: 1016 }));
-        assert_eq!(black.rating, Some(RatingChange { before: 1000, after: 984 }));
+        let gain = |settled: &Settled| Change::from(settled.rating.unwrap()).points();
+        assert!(gain(&white) > 0 && gain(&white) == -gain(&black));
         assert_eq!(white.reward.total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);
         assert_eq!(black.reward.total(), CROWNS_FINISH);
         let account = db.account(p[0]).unwrap();
         assert_eq!(account.crowns, START_CROWNS + white.reward.total());
-        assert_eq!((account.card.rating, account.card.rated_games), (1016, 1));
+        assert_eq!(account.card.standing.encode(), white.rating.unwrap().after.encode());
         assert!(db.record(&won_by_white(1, p[0], p[1], NOON)).is_err(), "the same match again");
         assert_eq!(db.account(p[0]).unwrap(), account);
         assert_eq!(db.last_match().unwrap(), 1);

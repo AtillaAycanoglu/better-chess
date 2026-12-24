@@ -5,15 +5,18 @@ pub mod friend;
 pub mod home;
 pub mod match_screen;
 pub mod online;
+pub mod profile;
 pub mod result;
+mod rewards;
 pub mod settings;
 pub mod store;
 
 use crate::history::Rival;
 use crate::theme;
 use chess_ai::Level;
-use chess_core::{Color, PieceKind};
+use chess_core::Color;
 use protocol::{Item, Presence, SideWish};
+use ranking::Standing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -31,6 +34,7 @@ pub enum Screen {
     Store(Option<&'static Item>),
     /// Get Crowns, for buying the item if one is given.
     Crowns(Option<&'static Item>),
+    Profile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,17 +95,10 @@ pub fn rival_name(rival: &Rival) -> String {
     }
 }
 
-/// The piece a player shows as a picture.
-pub fn avatar(profile: &protocol::Profile) -> PieceKind {
-    let picked = profile.looks.iter().find(|(kind, _)| kind == "avatar");
-    match picked.map(|(_, id)| id.as_str()) {
-        Some("knight") => PieceKind::Knight,
-        Some("bishop") => PieceKind::Bishop,
-        Some("rook") => PieceKind::Rook,
-        Some("queen") => PieceKind::Queen,
-        Some("king") => PieceKind::King,
-        _ => PieceKind::Pawn,
-    }
+/// `Warden II, 1,430`, or only the points while there is no rank.
+pub fn rating_text(standing: &Standing) -> String {
+    let points = profile::thousands(standing.rating.points());
+    standing.rank.map_or(points.clone(), |rank| format!("{rank}, {points}"))
 }
 
 /// How a friend's presence reads, and its colour.

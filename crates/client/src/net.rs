@@ -9,8 +9,9 @@ use crate::settings;
 use chess_core::{Color, Game, Move, Outcome};
 use protocol::{
     Account, Auth, ClientMessage, EndReason, Friend, InviteEnd, MatchOver, MatchState, PlayerCard,
-    PlayerId, Problem, Profile, Refusal, ServerMessage, SideWish,
+    PlayerId, Problem, Refusal, ServerMessage, SideWish,
 };
+use ranking::Identity;
 use std::collections::VecDeque;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -73,7 +74,7 @@ pub struct SentInvite {
 }
 
 /// An invite from a friend.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Invited {
     pub from: PlayerCard,
     pub minutes: u32,
@@ -243,9 +244,9 @@ pub struct Net {
 
     server: Option<String>,
     token: Option<String>,
-    profile: Profile,
-    /// What the server was last told about `profile`.
-    told: Profile,
+    identity: Identity,
+    /// What the server was last told about `identity`.
+    told: Identity,
     /// The match that `Welcome` announced as still running.
     resuming: Option<protocol::MatchId>,
     link: Option<Link>,
@@ -257,16 +258,16 @@ pub struct Net {
 impl Net {
     /// Connects to the server this build was made for, or the one named in
     /// `BC_SERVER`, such as `ws://127.0.0.1:7878`.
-    pub fn new(profile: Profile) -> Net {
+    pub fn new(identity: Identity) -> Net {
         let server = env::var("BC_SERVER")
             .ok()
             .or_else(|| option_env!("BC_SERVER").map(str::to_owned))
             .filter(|url| !url.trim().is_empty());
         let token = server.as_deref().and_then(load_token);
-        Net::with(server, token, profile)
+        Net::with(server, token, identity)
     }
 
-    fn with(server: Option<String>, token: Option<String>, profile: Profile) -> Net {
+    fn with(server: Option<String>, token: Option<String>, identity: Identity) -> Net {
         let now = Instant::now();
         Net {
             status: if server.is_some() { Status::Connecting } else { Status::NoServer },
@@ -282,8 +283,8 @@ impl Net {
             events: VecDeque::new(),
             server,
             token,
-            told: profile.clone(),
-            profile,
+            told: identity,
+            identity,
             resuming: None,
             link: None,
             retry_at: now,
@@ -316,17 +317,15 @@ impl Net {
     }
 
     /// Tells the server how you look now, if that changed.
-    // For the coming profile screen.
-    #[allow(dead_code)]
-    pub fn set_profile(&mut self, profile: Profile) {
-        self.profile = profile;
-        self.tell_profile();
+    pub fn set_identity(&mut self, identity: Identity) {
+        self.identity = identity;
+        self.tell_identity();
     }
 
-    fn tell_profile(&mut self) {
-        if self.is_online() && self.told != self.profile {
-            self.told = self.profile.clone();
-            self.send(ClientMessage::SetProfile { profile: self.told.clone() });
+    fn tell_identity(&mut self) {
+        if self.is_online() && self.told != self.identity {
+            self.told = self.identity;
+            self.send(ClientMessage::SetIdentity { identity: self.told });
         }
     }
 
@@ -379,10 +378,10 @@ impl Net {
             match link.said.try_recv() {
                 Ok(FromSocket::Open) => {
                     let auth = self.token.clone().map_or(Auth::New, Auth::Token);
-                    let profile = self.profile.clone();
-                    self.told = profile.clone();
+                    let identity = self.identity;
+                    self.told = identity;
                     let version = protocol::VERSION;
-                    let _ = link.out.send(ClientMessage::Hello { version, auth, profile });
+                    let _ = link.out.send(ClientMessage::Hello { version, auth, identity });
                 }
                 Ok(FromSocket::Said(message)) => self.hear(*message),
                 Ok(FromSocket::Lost) | Err(TryRecvError::Disconnected) => self.lose(),
@@ -448,7 +447,7 @@ impl Net {
                 self.ping_at = Instant::now();
                 self.resuming = playing;
                 // It may have changed while the server was answering.
-                self.tell_profile();
+                self.tell_identity();
                 let gone = |m: &mut OnlineMatch| m.over.is_none() && playing != Some(m.id);
                 if self.current.take_if(gone).is_some() {
                     self.events.push_back(Event::MatchLost);

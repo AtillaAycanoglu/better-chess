@@ -6,12 +6,16 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 | --- | --- | --- |
 | ![Ana ekran](screenshots/home.png) | ![Maç](screenshots/match.png) | ![Koleksiyon](screenshots/collection.png) |
 
+| Rank | Profil özelleştirme |
+| --- | --- |
+| ![Rank](screenshots/profile-rank.png) | ![Profil özelleştirme](screenshots/profile-customize.png) |
+
 ## Çalışanlar
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.
 - Beş seviyeli bilgisayar rakibi.
 - Ekranlar: Home, Play the computer, Play a friend, Play online, Match, Victory / Defeat / Draw, Collection, Settings,
-  Store, Get Crowns.
+  Profile, Store, Get Crowns.
 - Mağaza: sunucuya bağlıyken Crowns ile görünüm alınıyor, alınanlar takılıyor. Koleksiyonda alınmamış ürünler
   kilitli ve mağazayı açıyor. Paketler yalnızca sunucunun deneme kipinde, ücretsiz deneme olarak alınabiliyor.
   Sunucu adresi olmayan sürümde hiçbir şey satılmıyor, bütün görünümler serbest.
@@ -21,6 +25,13 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
   ile verilir. Adres yoksa oyun "Online play is not open yet" der.
 - Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
+- Rank sistemi: 5 yerleştirme maçı, yedi kademe (Squire, Duelist, Vanguard, Warden, Champion, Warlord, Sovereign),
+  üç aylık sezonlar. Şu an yalnızca bilgisayara karşı maçlar sayılıyor. Kurallar `crates/ranking` içinde, sunucu da kullanacak.
+- Profil: ad, 12 avatar, 8 renk, 10 çerçeve, 17 unvan, 6 afiş; istatistikler, puan grafiği, 16 başarım.
+  Kilitli olanlar rank ya da başarımla açılıyor. Kimlik `identity.txt` dosyasında; rank, istatistik ve başarımlar
+  her açılışta maç kaydından yeniden hesaplanıyor.
+- Sonuç ekranında puan değişimi, yükselme ve düşme, yeni başarımlar; ana ekranda oyuncu kartı.
+- Her biten maç `matches.txt` dosyasına kaydediliyor.
 - 13 ses ve 80 saniyelik müzik. Hepsini açılışta `crates/sounds` hesaplıyor, hazır kayıt yok.
 - Ayarlar, seçilen görünüm ve son maç seçimi diske kaydediliyor. Windows'ta
   `%APPDATA%\Better Chess\settings.txt`, Linux'ta `~/.config/Better Chess/settings.txt`.
@@ -49,7 +60,10 @@ Menüde MATCHES şimdilik "Coming later" diyor.
 
 ## Bilinen eksikler
 
-- Oyuncu adını seçemiyor, sunucu `Player 0042` gibi bir ad veriyor.
+- Bilgisayar seviyelerinin puanları (700, 1000, 1350, 1700, 2050) tahmin, insanlara karşı ölçülmedi.
+- Maçın ortasında oyunu kapatmak yenilgi sayılmıyor, böylece puan kaybından kaçılabilir.
+- `identity.txt` ve `matches.txt` elle değiştirilebilir. Bilgisayara karşı rank bu yüzden yalnızca oyuncunun kendisi için.
+- 1. sezon 1 Ocak 2027'de başlar (`crates/ranking/src/season.rs`). O gün herkes yeniden yerleştirme oynar.
 - Sesler ölçülerek yapıldı, henüz kimse dinleyip beğendiğini söylemedi. Ses düzeyleri `crates/sounds/src/effects.rs`
   ve `music.rs` başındaki sabitlerde.
 - Oyun açıkken kulaklık takılıp çıkarılırsa ses yeni aygıta geçmeyebilir, oyunu yeniden açmak gerekir (quad-snd'nin sınırı).
@@ -65,6 +79,7 @@ Menüde MATCHES şimdilik "Coming later" diyor.
 ## Denenenler
 
 - Hamle üretimi yayımlanmış perft sayılarıyla aynı.
+- Profil ekranları boş ve 35 maçlık örnek oyuncuyla ekran görüntüsünde incelendi (`BC_SAMPLE=1`). Ad alanı Windows'ta denenmedi.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
 - Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,

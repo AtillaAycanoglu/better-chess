@@ -3,6 +3,7 @@ use protocol::{
     Account, MatchState, Reward, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, FIRST_MOVE_SECONDS,
     RECONNECT_SECONDS, START_CROWNS,
 };
+use ranking::Name;
 use std::collections::VecDeque;
 use ClientMessage as C;
 use ServerMessage as S;
@@ -16,6 +17,11 @@ const LONG_WIN: [&str; 11] =
     ["e2e4", "e7e5", "a2a3", "a7a6", "h2h3", "h7h6", "d1f3", "b8c6", "f1c4", "a6a5", "f3f7"];
 
 /// A hub with a clock that only moves when told to, and everybody's mail.
+/// The default one if `name` breaks the rules.
+fn identity(name: &str) -> Identity {
+    Identity { name: Name::new(name).unwrap_or_default(), ..Identity::default() }
+}
+
 struct World {
     hub: Hub,
     now: Now,
@@ -96,8 +102,8 @@ impl World {
 
     fn hello(&mut self, auth: Auth, name: &str) -> ConnId {
         let conn = self.connect();
-        let profile = Profile { name: name.into(), looks: vec![] };
-        self.raw(conn, Some(C::Hello { version: VERSION, auth, profile }));
+        let identity = identity(name);
+        self.raw(conn, Some(C::Hello { version: VERSION, auth, identity }));
         conn
     }
 
@@ -207,10 +213,10 @@ fn seconds(s: u32) -> u64 {
 #[test]
 fn hello_makes_an_account_and_brings_it_back() {
     let mut w = World::new();
-    let mut ada = w.join("  Ada\n Lovelace ");
+    let mut ada = w.join("Ada Lovelace");
     let account = w.account(&ada);
-    assert_eq!(account.card.profile.name, "Ada Lovelace");
-    assert_eq!((account.crowns, account.card.rating), (START_CROWNS, 1000));
+    assert_eq!(account.card.name(), "Ada Lovelace");
+    assert_eq!((account.crowns, account.card.points()), (START_CROWNS, 1200));
     w.lose(&ada);
     w.rejoin(&mut ada);
     let mail = w.mail_of(ada.conn);
@@ -221,14 +227,14 @@ fn hello_makes_an_account_and_brings_it_back() {
     };
     assert_eq!((token, account.card.id), (&ada.token, ada.id));
     // This time the name was empty.
-    assert_eq!(account.card.profile.name, "Player 0001");
+    assert_eq!(account.card.name(), "Player 0001");
 }
 
 #[test]
 fn strangers_to_the_protocol_are_refused() {
     let mut w = World::new();
-    let profile = Profile::default();
-    let hello = |version, auth| C::Hello { version, auth, profile: profile.clone() };
+    let identity = Identity::default();
+    let hello = |version, auth| C::Hello { version, auth, identity };
     for (message, why) in [
         (Some(hello(VERSION + 1, Auth::New)), Refusal::Version),
         (None, Refusal::Version),
@@ -283,7 +289,7 @@ fn floods_are_cut_off_but_bursts_are_fine() {
 #[test]
 fn one_address_gets_only_so_much() {
     let mut w = World::new();
-    let hello = C::Hello { version: VERSION, auth: Auth::New, profile: Profile::default() };
+    let hello = C::Hello { version: VERSION, auth: Auth::New, identity: Identity::default() };
     let address = |i: u64| format!("2001:db8::{i}").parse().unwrap();
     for i in 1..=u64::from(NEWCOMERS_PER_ADDRESS) + 1 {
         w.hub.connect(i, address(i), w.now);
@@ -413,8 +419,8 @@ fn a_match_to_mate() {
     };
     assert_eq!((over.winner, over.reason), (Some(Side::White), EndReason::Checkmate));
     assert_eq!(over.reward, Reward { finish: CROWNS_FINISH, ..Default::default() });
-    assert_eq!(over.rating.unwrap().after, 984);
-    assert_eq!((account.crowns, account.card.rating), (START_CROWNS + CROWNS_FINISH, 984));
+    assert_eq!(over.rating.unwrap().after.encode(), account.card.standing.encode());
+    assert_eq!((account.crowns, account.card.standing.matches), (START_CROWNS + CROWNS_FINISH, 1));
     let over = w.over(&players[0]);
     assert_eq!(over.reward.total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);
     assert_eq!(w.account(&players[0]).crowns, START_CROWNS + over.reward.total());
@@ -432,7 +438,9 @@ fn short_matches_change_ratings_but_pay_nothing() {
     let (players, id) = w.rated(3);
     w.play(&players, id, &SCHOLARS_MATE);
     let over = w.over(&players[0]);
-    assert_eq!((over.reward, over.rating.unwrap().after), (Reward::default(), 1016));
+    assert_eq!(over.reward, Reward::default());
+    let change = over.rating.unwrap();
+    assert!(change.after.rating.value > change.before.rating.value);
 }
 
 #[test]
@@ -537,7 +545,7 @@ fn nobody_waits_for_a_first_move() {
         assert!(w.hub.is_playing(players[0].id));
         w.wait(1100);
         w.expect_over(&players, None, EndReason::Aborted);
-        assert_eq!(w.account(&players[0]).card.rated_games, 0);
+        assert_eq!(w.account(&players[0]).card.standing.matches, 0);
         assert_eq!(w.hub.db.last_match().unwrap(), 0);
     }
 }
@@ -803,10 +811,10 @@ fn friends_see_what_you_do() {
     assert_eq!(w.hub.presence(b.id), Presence::InMatch);
     w.send(&white, C::Resign { id });
     assert_eq!(presence(&mut w), Some(Presence::Online));
-    let profile = Profile { name: "Bobby".into(), looks: vec![] };
-    w.send(&b, C::SetProfile { profile: profile.clone() });
+    let identity = identity("Bobby");
+    w.send(&b, C::SetIdentity { identity });
     assert_eq!(presence(&mut w), Some(Presence::Online));
-    w.send(&b, C::SetProfile { profile });
+    w.send(&b, C::SetIdentity { identity });
     assert_eq!(presence(&mut w), None, "nothing new");
     w.lose(&b);
     assert_eq!(presence(&mut w), Some(Presence::Offline));
@@ -839,7 +847,7 @@ fn a_friendly_match() {
     assert_eq!((over.winner, over.rating), (Some(Side::White), None));
     assert_eq!(over.reward, Reward::default());
     let account = w.account(&players[0]);
-    assert_eq!((account.crowns, account.card.rated_games), (START_CROWNS, 0));
+    assert_eq!((account.crowns, account.card.standing.matches), (START_CROWNS, 0));
 }
 
 #[test]

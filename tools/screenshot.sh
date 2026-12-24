@@ -5,9 +5,12 @@
 #
 #   tools/screenshot.sh <screen> <output prefix> [step ...]
 #
-# Screens: home computer friend online collection settings store crowns match victory defeat draw
+# Screens: home computer friend online collection settings profile store
+#          crowns match victory defeat draw
 # BC_SERVER=ws://127.0.0.1:7878 connects the game to a running server.
 # Steps:   move X Y | click X Y | wait SECONDS | snap NAME
+#          type TEXT | key NAME, for example Return, BackSpace or ctrl+a
+#          hold NAME SECONDS keeps a key down
 #          X and Y are design coordinates (1280x720, visible from y 36)
 #
 # Example, plays 1. e4 and waits for the answer:
@@ -34,6 +37,9 @@ while [ $# -gt 0 ]; do
             xdotool mousemove "$2" $(($3 - 36)); sleep .1
             xdotool mousedown 1; sleep .1; xdotool mouseup 1; sleep .1
             shift 3 ;;
+        type) LC_ALL=C.UTF-8 xdotool type --delay 60 "$2"; sleep .2; shift 2 ;;
+        key) xdotool key "$2"; sleep .1; shift 2 ;;
+        hold) xdotool keydown "$2"; sleep "$3"; xdotool keyup "$2"; sleep .1; shift 3 ;;
         wait) sleep "$2"; shift 2 ;;
         snap) import -window root "$out-$2.png"; shift 2 ;;
         *) echo "unknown step: $1" >&2; break ;;

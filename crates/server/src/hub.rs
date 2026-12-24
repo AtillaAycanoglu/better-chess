@@ -6,14 +6,15 @@
 
 use crate::db::{Asked, Db, Finished, Result};
 use crate::payments::Payments;
+use crate::random;
 use crate::room::{Ending, Room, COLORS};
-use crate::{profile, random};
 use chess_core::Color;
 use protocol::{
     item_by_id, pack_by_id, Auth, ClientMessage, EndReason, Friend, InviteEnd, MatchId, MatchOver,
-    PlayerId, Presence, Problem, Profile, Refusal, ServerMessage, Side, SideWish, PING_SECONDS,
-    TIMES, VERSION,
+    PlayerId, Presence, Problem, Refusal, ServerMessage, Side, SideWish, PING_SECONDS, TIMES,
+    VERSION,
 };
+use ranking::Identity;
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
@@ -52,7 +53,9 @@ pub struct Now {
     pub unix: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+// Almost all of them are the large kind, and none lives long.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Out {
     Say(ConnId, ServerMessage),
     /// Close the connection once everything before this has been sent.
@@ -76,7 +79,7 @@ struct Online {
 struct Search {
     player: PlayerId,
     minutes: u32,
-    rating: u32,
+    rating: i32,
     since: u64,
 }
 
@@ -166,6 +169,7 @@ impl Hub {
 
     /// `None` stands for something that is not a message.
     pub fn receive(&mut self, conn: ConnId, message: Option<ClientMessage>, now: Now) {
+        self.db.set_time(now.unix);
         let Some(from) = self.conns.get_mut(&conn) else { return };
         from.budget = (from.budget + now.ms.saturating_sub(from.heard)).min(BUDGET_MS);
         from.heard = now.ms;
@@ -174,8 +178,8 @@ impl Hub {
         let result = match (from.player, message) {
             _ if !affordable => Ok(Err(Refusal::Misbehaved)),
             (Some(player), Some(message)) => self.handle(player, message, now).map(Ok),
-            (None, Some(ClientMessage::Hello { version: VERSION, auth, profile })) => {
-                self.hello(conn, auth, profile, now)
+            (None, Some(ClientMessage::Hello { version: VERSION, auth, identity })) => {
+                self.hello(conn, auth, identity, now)
             }
             // Other versions may well say hello in a way that is not understood here.
             (None, Some(ClientMessage::Hello { .. }) | None) => Ok(Err(Refusal::Version)),
@@ -224,7 +228,7 @@ impl Hub {
         &mut self,
         conn: ConnId,
         auth: Auth,
-        profile: Profile,
+        identity: Identity,
         now: Now,
     ) -> Result<std::result::Result<(), Refusal>> {
         let (player, token) = match auth {
@@ -235,7 +239,7 @@ impl Hub {
             Auth::New if !self.admit_newcomer(conn, now) => return Ok(Err(Refusal::Misbehaved)),
             Auth::New => self.db.create_player(now.unix)?,
         };
-        self.db.visit(player, &profile::clean(profile), now.unix)?;
+        self.db.visit(player, &identity, now.unix)?;
 
         let mut last_side = None;
         if let Some(old) = self.online.get(&player) {
@@ -298,6 +302,7 @@ impl Hub {
 
     /// Call about ten times a second.
     pub fn tick(&mut self, now: Now) {
+        self.db.set_time(now.unix);
         let quiet = |c: &Conn| {
             let greeted = c.player.is_some();
             now.ms - c.heard >= SILENCE_MS || (!greeted && now.ms - c.opened >= HELLO_MS)
@@ -332,8 +337,8 @@ impl Hub {
         match message {
             // The first one was handled in `receive`.
             C::Hello { .. } => self.problem(player, Problem::InvalidRequest),
-            C::SetProfile { profile } => {
-                if self.db.set_profile(player, &profile::clean(profile))? {
+            C::SetIdentity { identity } => {
+                if self.db.set_identity(player, &identity)? {
                     self.changed.insert(player);
                 }
                 self.tell_account(player)?;
@@ -422,7 +427,7 @@ impl Hub {
     fn add_friend(&mut self, player: PlayerId, code: &str, now: Now) -> Result<()> {
         match self.db.ask_friend(player, code, now.unix)? {
             Ok(Asked::Sent(friend)) => {
-                let name = self.db.card(friend)?.profile.name;
+                let name = self.db.card(friend)?.name();
                 self.tell(player, ServerMessage::FriendRequested { name });
                 self.stale.insert(friend);
             }
@@ -577,7 +582,7 @@ impl Hub {
             self.problem(player, Problem::Busy);
         } else {
             self.leave_finished(player);
-            let rating = self.db.card(player)?.rating;
+            let rating = self.db.card(player)?.points();
             self.searches.retain(|s| s.player != player);
             self.searches.push(Search { player, minutes, rating, since: now.ms });
             self.tell(player, ServerMessage::Searching { minutes });
@@ -847,7 +852,7 @@ fn network_of(address: IpAddr) -> IpAddr {
 /// Index of the first of two neighbours who may play each other, the closest
 /// ones first. `searches` are sorted by time control and rating.
 fn closest_pair(searches: &[Search], now: u64) -> Option<usize> {
-    let gap = |i: usize| u64::from(searches[i + 1].rating - searches[i].rating);
+    let gap = |i: usize| u64::from(searches[i + 1].rating.abs_diff(searches[i].rating));
     let fits = |&i: &usize| {
         let waited = now - searches[i].since.min(searches[i + 1].since);
         searches[i].minutes == searches[i + 1].minutes

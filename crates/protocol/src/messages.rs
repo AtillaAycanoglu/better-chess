@@ -1,3 +1,4 @@
+use ranking::{Change, Identity, Standing};
 use serde::{Deserialize, Serialize};
 
 pub type PlayerId = u64;
@@ -47,22 +48,56 @@ pub enum Auth {
     Token(String),
 }
 
-/// What a player shows to others. The server cleans it before passing it on.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Profile {
-    pub name: String,
-    /// Ids of the picked avatar and so on. Unknown ones show as the default.
-    pub looks: Vec<(String, String)>,
-}
-
 /// A player as others see them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerCard {
     pub id: PlayerId,
-    pub profile: Profile,
-    pub rating: u32,
-    pub rated_games: u32,
+    #[serde(with = "identity_text")]
+    pub identity: Identity,
+    /// The place on the online ladder.
+    #[serde(with = "standing_text")]
+    pub standing: Standing,
+}
+
+impl PlayerCard {
+    pub fn name(&self) -> String {
+        self.identity.name.to_string()
+    }
+
+    /// The rating to show.
+    pub fn points(&self) -> i32 {
+        self.standing.rating.points()
+    }
+}
+
+/// Identities travel as `Identity::encode` writes them. A bad name becomes the
+/// default one, so nobody can show another what the rules do not allow.
+mod identity_text {
+    use ranking::Identity;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(identity: &Identity, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&identity.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Identity, D::Error> {
+        let text = String::deserialize(from)?;
+        Ok(Identity::decode(&text).unwrap_or_default())
+    }
+}
+
+mod standing_text {
+    use ranking::Standing;
+    use serde::{de::Error, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(standing: &Standing, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&standing.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Standing, D::Error> {
+        let text = String::deserialize(from)?;
+        Standing::decode(&text).ok_or_else(|| D::Error::custom("not a standing"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,14 +108,14 @@ pub enum Presence {
     Offline,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Friend {
     pub card: PlayerCard,
     pub presence: Presence,
 }
 
 /// Your own account.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Account {
     pub card: PlayerCard,
     /// Others type this to add you as a friend, such as `K7QF-2MXA`.
@@ -91,7 +126,7 @@ pub struct Account {
 }
 
 /// A running match, complete enough to continue it after a lost connection.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MatchState {
     pub id: MatchId,
     /// The side you play.
@@ -140,13 +175,28 @@ impl Reward {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What a rated match did to a player's place on the online ladder.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RatingChange {
-    pub before: u32,
-    pub after: u32,
+    #[serde(with = "standing_text")]
+    pub before: Standing,
+    #[serde(with = "standing_text")]
+    pub after: Standing,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+impl From<Change> for RatingChange {
+    fn from(change: Change) -> RatingChange {
+        RatingChange { before: change.before, after: change.after }
+    }
+}
+
+impl From<RatingChange> for Change {
+    fn from(change: RatingChange) -> Change {
+        Change { before: change.before, after: change.after }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MatchOver {
     pub id: MatchId,
     /// `None` for a draw or an aborted match.
@@ -157,17 +207,19 @@ pub struct MatchOver {
     pub rating: Option<RatingChange>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ClientMessage {
     /// Must come first.
     Hello {
         version: u32,
         auth: Auth,
-        profile: Profile,
+        #[serde(with = "identity_text")]
+        identity: Identity,
     },
-    SetProfile {
-        profile: Profile,
+    SetIdentity {
+        #[serde(with = "identity_text")]
+        identity: Identity,
     },
     Ping,
 
@@ -273,7 +325,7 @@ pub enum InviteEnd {
     Unavailable,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ServerMessage {
     /// Answers `Hello`. `Friends` follows, and `MatchStarted` if there is a
@@ -406,19 +458,38 @@ impl ServerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ranking::{Name, Rating, Season};
 
     #[test]
     fn messages_survive_the_trip() {
         let hello = ClientMessage::Hello {
             version: crate::VERSION,
             auth: Auth::Token("abc".into()),
-            profile: Profile { name: "Ada".into(), looks: vec![("avatar".into(), "rook".into())] },
+            identity: Identity { name: Name::new("Ada").unwrap(), ..Identity::default() },
         };
         assert_eq!(ClientMessage::from_json(&hello.to_json()), Some(hello));
         assert_eq!(ClientMessage::from_json(r#"{"type":"ping"}"#), Some(ClientMessage::Ping));
         let moved = ServerMessage::Moved { id: 7, ply: 0, uci: "e2e4".into(), clocks: [1, 2] };
         assert_eq!(ServerMessage::from_json(&moved.to_json()), Some(moved));
         assert_eq!(ClientMessage::from_json("{}"), None);
+    }
+
+    #[test]
+    fn cards_travel_as_text() {
+        let mut standing = Standing::new(Season(1));
+        standing.record(Rating::default(), ranking::Score::Win);
+        // The text rounds the rating.
+        standing = Standing::decode(&standing.encode()).unwrap();
+        let card = PlayerCard { id: 1, identity: Identity::default(), standing };
+        let json = serde_json::to_string(&card).unwrap();
+        assert_eq!(serde_json::from_str::<PlayerCard>(&json).unwrap(), card);
+
+        let set = |name: &str| format!(r#"{{"type":"set-identity","identity":"{name}\\tking"}}"#);
+        let name = |text: &str| match ClientMessage::from_json(&set(text)) {
+            Some(ClientMessage::SetIdentity { identity }) => identity.name.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!((name("Bob"), name("!")), ("Bob".into(), "Player".into()));
     }
 
     #[test]

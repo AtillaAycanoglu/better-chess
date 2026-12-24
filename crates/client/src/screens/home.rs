@@ -1,14 +1,17 @@
 use super::online::wrap;
-use super::{avatar, presence_text, Screen};
+use super::profile::{fit, thousands};
+use super::{presence_text, Screen};
 use crate::art::{self, Art};
 use crate::nav;
 use crate::net::{Net, Status};
 use crate::notices::offline_text;
+use crate::player::Player;
 use crate::theme::{self, fade, hex};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
 use chess_core::PieceKind;
 use macroquad::prelude::*;
 use protocol::Presence;
+use ranking::PLACEMENT_MATCHES;
 use std::f32::consts::TAU;
 
 /// Top of the big picture, right under the navigation bar.
@@ -58,12 +61,16 @@ impl Home {
         }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art, net: &Net, player: &Player) -> Option<Screen> {
         self.draw_hero(ui);
         ui.text_mid("YOUR MOVE", 32.0, 500.0, 84.0, Weight::BlackItalic, theme::TEXT, Align::Left);
         let invite = draw_sidebar(ui, art, net);
+        let profile = player_card(ui, art, net, player);
 
         let mut next = nav::nav_bar(ui, net, Some(nav::Tab::Home)).or(invite);
+        if profile {
+            next = Some(Screen::Profile);
+        }
         // PLAY opens the card that is lit up.
         let first = if net.is_online() { Screen::Online } else { Screen::Computer };
         let open = net.status != Status::NoServer;
@@ -145,30 +152,26 @@ fn draw_sidebar(ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
         }
     };
     let Some(me) = net.account.as_ref().filter(|_| net.is_online()) else {
-        heading(ui, "FRIENDS", 143.0);
+        heading(ui, "FRIENDS", 256.0);
         let text = match net.status {
             Status::NoServer => "Online play is not open yet. Friends will appear here once it is.",
             _ => offline_text(net).map_or("", |(_, text)| text),
         };
-        lines(ui, text, 174.0);
+        lines(ui, text, 287.0);
         return None;
     };
 
-    let (name, size) = ui.fit(&me.card.profile.name, 20.0, Weight::Bold, ROOM);
-    ui.text_mid(&name, x, 146.0, size, Weight::Bold, theme::TEXT, Align::Left);
-    let rating = format!("Online, rated {}", me.card.rating);
-    ui.text_mid(&rating, x, 181.0, 16.0, Weight::Medium, theme::FAINT, Align::Left);
-    heading(ui, "FRIENDS", 226.0);
+    heading(ui, "FRIENDS", 256.0);
 
     let button = Rect::new(x, 646.0, ROOM, 52.0);
     if net.friends.is_empty() && net.requests.is_empty() {
-        lines(ui, "No friends yet. Give them your friend code:", 256.0);
+        lines(ui, "No friends yet. Give them your friend code:", 287.0);
         let code = &me.friend_code;
-        ui.text_mid(code, x, 311.0, 28.0, Weight::Black, theme::ICE, Align::Left);
+        ui.text_mid(code, x, 342.0, 28.0, Weight::Black, theme::ICE, Align::Left);
         return ui.secondary_button(button, "ADD FRIEND", 18.0).then_some(Screen::Friend);
     }
     let mut picked = None;
-    let (mut top, mut room) = (255.0, 6);
+    let (mut top, mut room) = (289.0, 5);
     if !net.requests.is_empty() {
         let count = net.requests.len();
         let text = if count == 1 {
@@ -176,23 +179,22 @@ fn draw_sidebar(ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
         } else {
             format!("{count} friend requests")
         };
-        let row = Rect::new(x, 246.0, ROOM, 34.0);
+        let row = Rect::new(x, 276.0, ROOM, 34.0);
         ui.fill(row, if ui.hover(row) { theme::SELECTED } else { theme::OPTION });
         let cy = row.center().y;
         ui.text_mid(&text, x + 12.0, cy, 17.0, Weight::Bold, theme::GOLD, Align::Left);
         if ui.click(row) {
             picked = Some(Screen::Friend);
         }
-        (top, room) = (296.0, 5);
+        (top, room) = (330.0, 4);
     }
     // Those who are here come first.
     let mut friends: Vec<_> = net.friends.iter().collect();
     friends.sort_by_key(|f| f.presence == Presence::Offline);
     for (i, friend) in friends.iter().take(room).enumerate() {
         let y = top + 62.0 * i as f32;
-        ui.fill(Rect::new(x, y, 36.0, 36.0), hex(0x2A2545));
-        art.icon(avatar(&friend.card.profile), x + 5.0, y + 5.0, 26.0, theme::FAINT);
-        let (name, size) = ui.fit(&friend.card.profile.name, 17.0, Weight::SemiBold, 152.0);
+        art.emblems.portrait(&friend.card.identity, Rect::new(x, y, 36.0, 36.0));
+        let (name, size) = ui.fit(&friend.card.name(), 17.0, Weight::SemiBold, 152.0);
         let left = x + 48.0;
         ui.text_mid(&name, left, y + 8.0, size, Weight::SemiBold, theme::TEXT, Align::Left);
         let (status, tone) = presence_text(friend.presence);
@@ -205,6 +207,42 @@ fn draw_sidebar(ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
         picked = Some(Screen::Friend);
     }
     picked
+}
+
+/// The player at the top of the sidebar. Returns whether it was clicked.
+fn player_card(ui: &mut Ui, art: &Art, net: &Net, player: &Player) -> bool {
+    let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, 128.0);
+    ui.fill(area, if ui.hover(area) { theme::OPTION } else { theme::PANEL });
+    art.emblems.portrait(&player.identity, Rect::new(area.x + 24.0, area.y + 18.0, 52.0, 52.0));
+    let x = area.x + 92.0;
+    let width = WIDTH - 12.0 - x;
+    let line = |text: &str, y: f32, size: f32, weight, color| {
+        let size = fit(ui, text, size, weight, width);
+        ui.text_mid(text, x, area.y + y, size, weight, color, Align::Left);
+    };
+    let name = player.identity.name.to_string();
+    line(&name, 33.0, 24.0, Weight::ExtraBold, theme::TEXT);
+    line(player.identity.title.name(), 58.0, 17.0, Weight::SemiBold, theme::ICE);
+
+    // The online ladder counts more, when there is a server to tell it.
+    let account = net.account.as_ref().filter(|_| net.is_online());
+    let (standing, ladder) = match account {
+        Some(account) => (&account.card.standing, "online"),
+        None => (&player.standing, "vs computer"),
+    };
+    art.emblems.rank(standing.rank, Rect::new(area.x + 32.0, area.y + 82.0, 36.0, 36.0));
+    let (rank, note) = match standing.rank {
+        Some(rank) => {
+            (rank.to_string(), format!("{} {ladder}", thousands(standing.rating.points())))
+        }
+        None => (
+            "Unranked".to_owned(),
+            format!("{} of {PLACEMENT_MATCHES} placement matches", standing.matches),
+        ),
+    };
+    line(&rank, 90.0, 19.0, Weight::Bold, theme::TEXT);
+    line(&note, 110.0, 16.0, Weight::Medium, theme::MUTED);
+    ui.click(area)
 }
 
 #[derive(Clone, Copy, PartialEq)]

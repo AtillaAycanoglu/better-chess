@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/chess-core", "crates/chess-ai", "crates/client", "crates/protocol", "crates/server", "crates/sounds"]
+members = [
+    "crates/chess-core",
+    "crates/chess-ai",
+    "crates/client",
+    "crates/protocol",
+    "crates/ranking",
+    "crates/server",
+    "crates/sounds",
+]
 
 [workspace.package]
 version = "0.2.0"
@@ -12,6 +20,7 @@ chess-core = { path = "crates/chess-core" }
 chess-ai = { path = "crates/chess-ai" }
 protocol = { path = "crates/protocol" }
 sounds = { path = "crates/sounds" }
+ranking = { path = "crates/ranking" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

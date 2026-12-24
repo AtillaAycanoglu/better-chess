@@ -6,9 +6,7 @@
 pub mod db;
 pub mod hub;
 pub mod payments;
-mod profile;
 mod random;
-mod rating;
 mod rewards;
 mod room;
 

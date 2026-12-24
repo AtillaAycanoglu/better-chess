@@ -4,15 +4,19 @@
 mod art;
 mod audio;
 mod effects;
+mod emblems;
 mod history;
 mod nav;
 mod net;
 mod notices;
+mod player;
 mod preview;
 mod screens;
 mod settings;
+mod text_input;
 mod theme;
 mod ui;
+mod unfinished;
 mod wardrobe;
 mod window;
 
@@ -22,15 +26,18 @@ use history::{FinishedMatch, History};
 use macroquad::prelude::*;
 use net::{Event, Net, Status};
 use notices::Notices;
-use protocol::ClientMessage;
+use player::{News, Player};
+use protocol::{ClientMessage, RECONNECT_SECONDS};
+use ranking::{Identity, Name};
 use screens::{
     collection::Collection, computer::Computer, crowns::Crowns, friend::Friend, home::Home,
-    match_screen::MatchScreen, online::Online, result::ResultScreen, settings::SettingsScreen,
-    store::Store, Screen,
+    match_screen::MatchScreen, online::Online, profile::ProfileScreen, result::ResultScreen,
+    settings::SettingsScreen, store::Store, Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
 use ui::Ui;
+use unfinished::Unfinished;
 use wardrobe::Wardrobe;
 
 fn window_conf() -> Conf {
@@ -57,9 +64,10 @@ enum View {
     Settings(Box<SettingsScreen>),
     Store(Box<Store>),
     Crowns(Crowns),
+    Profile(Box<ProfileScreen>),
     /// The match and, once it is over, what goes to the result screen.
-    Match(Box<MatchScreen>, Option<Box<FinishedMatch>>),
-    Result(ResultScreen, Box<FinishedMatch>),
+    Match(Box<MatchScreen>, Option<Box<(FinishedMatch, News)>>),
+    Result(ResultScreen, Box<(FinishedMatch, News)>),
 }
 
 #[macroquad::main(window_conf)]
@@ -72,10 +80,22 @@ async fn main() {
     let mut audio = Audio::new();
     let mut saved = profile;
     let mut history = History::load();
-    let mut net = Net::new(own_card());
+    let (mut unfinished, left) = Unfinished::open(&history);
+    if let Some(record) = left {
+        if let Err(error) = history.add(record) {
+            eprintln!("could not save the match that was left: {error}");
+        }
+        ui.toast("The match you left was counted as a loss");
+    }
+    report(unfinished.clear());
+    let mut player = load_player(&history);
+    let mut net = Net::new(shown_identity(&player));
     let mut notices = Notices::default();
     let mut wardrobe = Wardrobe::load(&net);
     let mut view = first_view(&profile, &wardrobe);
+    // Closing goes through this loop. When the player was last warned.
+    prevent_quit();
+    let mut warned = f64::NEG_INFINITY;
 
     loop {
         ui.begin_frame();
@@ -97,7 +117,7 @@ async fn main() {
             notices.cover(&mut ui, &net, show_search);
         }
         let next = match &mut view {
-            View::Home(s) => s.frame(&mut ui, &art, &net),
+            View::Home(s) => s.frame(&mut ui, &art, &net, &player),
             View::Computer(s) => s.frame(&mut ui, &art, &net, &mut profile.setup),
             View::Friend(s) => s.frame(&mut ui, &art, &mut net, &mut profile.online),
             View::Online(s) => s.frame(&mut ui, &art, &mut net, &mut profile.online),
@@ -108,9 +128,12 @@ async fn main() {
                 profile = Profile { loadout: profile.loadout, ..edited };
                 next
             }
+            View::Profile(s) => s.frame(&mut ui, &art, &net, &mut player),
             View::Store(s) => s.frame(&mut ui, &art, &mut net, &mut wardrobe, &mut profile.loadout),
             View::Crowns(s) => s.frame(&mut ui, &mut net, &mut wardrobe),
-            View::Result(s, done) => s.frame(&mut ui, &art, &mut net, done),
+            View::Result(s, done) => {
+                s.frame(&mut ui, &art, &mut net, &done.0, &done.1, &player.identity)
+            }
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art, &mut net) {
                     // Saved at once, in case the game is closed during the ending.
@@ -118,7 +141,12 @@ async fn main() {
                         eprintln!("could not save the match: {error}");
                         ui.toast("This match could not be saved");
                     }
-                    *finished = Some(Box::new(done));
+                    let mut news = player.add(&done.record);
+                    let over = net.current.as_ref().and_then(|m| m.over.as_ref());
+                    if let (true, Some(over)) = (s.is_online(), over) {
+                        news.change = over.rating.map(Into::into);
+                    }
+                    *finished = Some(Box::new((done, news)));
                 }
                 if s.is_done() {
                     if let Some(done) = finished.take() {
@@ -156,17 +184,24 @@ async fn main() {
                 if net.sent_invite.is_some() {
                     net.send(ClientMessage::CancelInvite);
                 }
-                view = View::Match(Box::new(MatchScreen::new(&dressed)), None);
+                let screen = MatchScreen::new(&dressed, player.identity.name);
+                view = View::Match(Box::new(screen), None);
             }
             Some(Screen::Settings) => {
                 view = View::Settings(Box::new(SettingsScreen::new(&dressed)));
             }
+            Some(Screen::Profile) => view = View::Profile(Box::new(ProfileScreen::new())),
             Some(Screen::Store(item)) => {
                 let store = Store::new(item, &wardrobe, &profile.loadout);
                 view = View::Store(Box::new(store));
             }
             Some(Screen::Crowns(item)) => view = View::Crowns(Crowns::new(item)),
             None => {}
+        }
+        net.set_identity(shown_identity(&player));
+        if let Err(error) = player.save_changes() {
+            eprintln!("could not save the profile: {error}");
+            ui.toast("Your profile could not be saved");
         }
         // Not in the middle of dragging a slider.
         if profile != saved && !ui.down {
@@ -185,6 +220,28 @@ async fn main() {
                 ui.toast("Your settings could not be saved");
             }
         }
+        let if_left = match &view {
+            View::Match(s, _) => s.if_left(),
+            _ => None,
+        };
+        report(unfinished.update(if_left.as_ref()));
+        if is_quit_requested() {
+            let warning = match &view {
+                _ if if_left.is_some() => Some("Closing now counts as a loss.".to_owned()),
+                View::Match(s, None) if s.is_online() => Some(format!(
+                    "You lose this match unless you are back in {RECONNECT_SECONDS} seconds."
+                )),
+                _ => None,
+            };
+            match warning {
+                // Closing again within a few seconds means it.
+                Some(text) if get_time() - warned > 6.0 => {
+                    warned = get_time();
+                    ui.toast(text + " Close again to leave.");
+                }
+                _ => miniquad::window::order_quit(),
+            }
+        }
         frame.draw(&mut ui, &art);
         audio.update(&mut ui, &profile.settings).await;
         ui.end_frame();
@@ -192,16 +249,13 @@ async fn main() {
     }
 }
 
-/// How others see you. Players cannot pick a name yet, so the server gives
-/// them one. Debug builds take it from `BC_NAME`.
-fn own_card() -> protocol::Profile {
-    #[allow(unused_mut)]
-    let mut card = protocol::Profile::default();
+/// How others see you. Debug builds take the name from `BC_NAME`.
+fn shown_identity(player: &Player) -> Identity {
     #[cfg(debug_assertions)]
-    if let Ok(name) = std::env::var("BC_NAME") {
-        card.name = name;
+    if let Some(name) = std::env::var("BC_NAME").ok().and_then(|n| Name::new(&n).ok()) {
+        return Identity { name, ..player.identity };
     }
-    card
+    player.identity
 }
 
 /// Shows what the server reported, and opens a match that has begun.
@@ -246,6 +300,22 @@ fn leave_dead_match(ui: &mut Ui, net: &mut Net, view: &View) -> Option<View> {
     }
 }
 
+/// Not worth a message on the screen: only the penalty for leaving is lost.
+fn report(result: std::io::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("could not keep the unfinished match: {error}");
+    }
+}
+
+/// The player, or in debug builds with `BC_SAMPLE` set one with made-up matches.
+fn load_player(history: &History) -> Player {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("BC_SAMPLE").is_some() {
+        return Player::sample();
+    }
+    Player::load(history)
+}
+
 /// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
 /// `computer`, `friend`, `online`, `collection`, `settings`, `store`, `crowns`,
 /// `match`, `victory`, `defeat` or `draw`.
@@ -265,7 +335,8 @@ fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
             }
             let rival = history::Rival::Computer(profile.setup.level);
             let done = FinishedMatch::new(game, player, rival, profile.setup.minutes, 0);
-            View::Result(ResultScreen::new(), Box::new(done))
+            let news = load_player(&History::load()).add(&done.record);
+            View::Result(ResultScreen::new(), Box::new((done, news)))
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
@@ -273,7 +344,11 @@ fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
             "friend" => return View::Friend(Box::new(Friend::new())),
             "online" => return View::Online(Online::new()),
             "collection" => return View::Collection(Collection::new()),
-            "match" => return View::Match(Box::new(MatchScreen::new(&dressed)), None),
+            "match" => {
+                let screen = MatchScreen::new(&dressed, Name::default());
+                return View::Match(Box::new(screen), None);
+            }
+            "profile" => return View::Profile(Box::new(ProfileScreen::new())),
             "settings" => return View::Settings(Box::new(SettingsScreen::new(&dressed))),
             "store" => {
                 let store = Store::new(None, wardrobe, &profile.loadout);

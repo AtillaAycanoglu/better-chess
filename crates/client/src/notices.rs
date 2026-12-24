@@ -57,9 +57,9 @@ pub fn offline_text(net: &Net) -> Option<(&'static str, &'static str)> {
     })
 }
 
-fn friend_name(net: &Net, id: PlayerId) -> &str {
+fn friend_name(net: &Net, id: PlayerId) -> String {
     let friend = net.friends.iter().find(|f| f.card.id == id);
-    friend.map_or("Your friend", |f| f.card.profile.name.as_str())
+    friend.map_or_else(|| "Your friend".to_owned(), |f| f.card.name())
 }
 
 /// The message for something that happened, if it needs one.
@@ -139,7 +139,7 @@ impl Notices {
             }
             return;
         };
-        let title = format!("{} INVITES YOU", invite.from.profile.name.to_uppercase());
+        let title = format!("{} INVITES YOU", invite.from.name().to_uppercase());
         let mut text = invite_text(invite.minutes, invite.side);
         if net.invites.len() > 1 {
             text += &format!("  (+{} more)", net.invites.len() - 1);

@@ -1,11 +1,12 @@
 //! The match: board, clocks and move list, with the computer's thinking thread
 //! or the server on the other side.
 
+use super::profile::fit;
 use super::{color_name, level_name, SideChoice};
 use crate::art::{self, Art};
 use crate::audio;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
-use crate::history::{FinishedMatch, Rival};
+use crate::history::{self, FinishedMatch, MatchRecord, Rival};
 use crate::net::{Net, OnlineMatch};
 use crate::settings::{EffectLevel, Profile, Settings};
 use crate::theme::{self, EffectStyle, Loadout};
@@ -13,7 +14,8 @@ use crate::ui::{Align, Ui, Weight};
 use chess_ai::Level;
 use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, PlayedMove, Square};
 use macroquad::prelude::*;
-use protocol::{ClientMessage, EndReason, MatchId};
+use protocol::{ClientMessage, EndReason, MatchId, PlayerCard};
+use ranking::Name;
 use sounds::Sound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -94,10 +96,10 @@ enum Opponent {
 struct OnlineRival {
     id: MatchId,
     name: String,
-    rating: u32,
+    rating: i32,
     rated: bool,
-    /// Your own name and rating.
-    me: (String, u32),
+    /// Your own rating.
+    mine: i32,
     /// The last `OnlineMatch::resets` this screen has followed.
     resets: u32,
     abandoned: bool,
@@ -143,6 +145,8 @@ pub struct MatchScreen {
     notice: Option<String>,
     loadout: Loadout,
     settings: Settings,
+    /// The player's name.
+    name: String,
     /// Minutes each player started with.
     minutes: Option<u32>,
     /// Seconds since the match began.
@@ -169,8 +173,8 @@ pub struct MatchScreen {
 }
 
 impl MatchScreen {
-    /// A new match against the computer.
-    pub fn new(profile: &Profile) -> MatchScreen {
+    /// A new match against the computer. `name` is the player's.
+    pub fn new(profile: &Profile, name: Name) -> MatchScreen {
         let setup = profile.setup;
         let player = match setup.side {
             SideChoice::White => Side::White,
@@ -179,27 +183,30 @@ impl MatchScreen {
             SideChoice::Random => Side::Black,
         };
         let opponent = Opponent::Computer { level: setup.level, thinking: None };
-        MatchScreen::with(profile, Game::new(), player, opponent, setup.minutes)
+        let name = name.to_string();
+        MatchScreen::with(profile, name, Game::new(), player, opponent, setup.minutes)
     }
 
     /// The match that is running on the server, from wherever it is now.
     pub fn online(profile: &Profile, net: &Net, current: &OnlineMatch) -> MatchScreen {
-        let me = net.account.as_ref().map(|a| (a.card.profile.name.clone(), a.card.rating));
+        let me = net.account.as_ref().map(|a| &a.card);
         let opponent = Opponent::Online(OnlineRival {
             id: current.id,
-            name: current.rival.profile.name.clone(),
-            rating: current.rival.rating,
+            name: current.rival.name(),
+            rating: current.rival.points(),
             rated: current.rated,
-            me: me.unwrap_or_default(),
+            mine: me.map_or(0, PlayerCard::points),
             resets: current.resets,
             abandoned: false,
         });
         let (game, minutes) = (current.game.clone(), Some(current.minutes));
-        MatchScreen::with(profile, game, current.you, opponent, minutes)
+        let name = me.map_or_else(|| Name::default().to_string(), PlayerCard::name);
+        MatchScreen::with(profile, name, game, current.you, opponent, minutes)
     }
 
     fn with(
         profile: &Profile,
+        name: String,
         game: Game,
         player: Side,
         opponent: Opponent,
@@ -217,6 +224,7 @@ impl MatchScreen {
             notice: None,
             loadout,
             settings,
+            name,
             minutes,
             played: 0.0,
             clocks: minutes.map(|m| [m as f32 * 60.0; 2]),
@@ -297,6 +305,30 @@ impl MatchScreen {
         finished
     }
 
+    pub fn is_online(&self) -> bool {
+        matches!(self.opponent, Opponent::Online(_))
+    }
+
+    /// What closing the game now would leave behind: a resignation. `None`
+    /// online, before the player's first move and once the match is over.
+    pub fn if_left(&self) -> Option<MatchRecord> {
+        let first = if self.player == Side::White { 1 } else { 2 };
+        // The server keeps an online match and decides about it.
+        let Opponent::Computer { level, .. } = self.opponent else { return None };
+        if self.game.outcome().is_some() || self.game.moves().len() < first {
+            return None;
+        }
+        Some(MatchRecord {
+            ended: history::now(),
+            rival: Rival::Computer(level),
+            player: self.player,
+            minutes: self.minutes,
+            seconds: self.played as u32,
+            outcome: Outcome::Resignation { winner: self.player.other() },
+            moves: self.game.moves().iter().map(|m| m.mv).collect(),
+        })
+    }
+
     /// Whether the match is over and its last effect has played.
     pub fn is_done(&self) -> bool {
         self.ended > ENDING_TIME
@@ -307,7 +339,7 @@ impl MatchScreen {
         match &self.opponent {
             Opponent::Computer { level, .. } => Rival::Computer(*level),
             Opponent::Online(rival) if rival.rated => {
-                Rival::Online { name: rival.name.clone(), rating: Some(rival.rating) }
+                Rival::Online { name: rival.name.clone(), rating: u32::try_from(rival.rating).ok() }
             }
             Opponent::Online(rival) => Rival::Friend(rival.name.clone()),
         }
@@ -696,16 +728,14 @@ impl MatchScreen {
             let top = [36.0, 476.0][i];
             art::draw(&self.strips[i], Rect::new(PANEL_X, top, 576.0, STRIP_H), WHITE);
             let left = PANEL_X + 150.0;
-            let me = side == self.player;
             let (name, rating) = match &self.opponent {
-                Opponent::Online(rival) if me => (&*rival.me.0, Some(rival.me.1)),
+                Opponent::Online(rival) if side == self.player => (&*self.name, Some(rival.mine)),
                 Opponent::Online(rival) => (&*rival.name, Some(rival.rating)),
-                Opponent::Computer { .. } if me => ("YOU", None),
+                Opponent::Computer { .. } if side == self.player => (&*self.name, None),
                 Opponent::Computer { level, .. } => (level_name(*level), None),
             };
-            let (name, size) = ui.fit(name, 28.0, Weight::ExtraBold, 204.0);
-            let cy = top + 39.0;
-            ui.text_mid(&name, left, cy, size, Weight::ExtraBold, theme::TEXT, Align::Left);
+            let size = fit(ui, name, 28.0, Weight::ExtraBold, 204.0);
+            ui.text_mid(name, left, top + 39.0, size, Weight::ExtraBold, theme::TEXT, Align::Left);
             let running = playing && side == to_move;
             let status = match (running, side == self.player) {
                 (true, true) => format!("{}, your move", color_name(side)),
@@ -714,7 +744,8 @@ impl MatchScreen {
             };
             let mut x = left;
             if let Some(rating) = rating {
-                let (text, color) = (rating.to_string(), if me { theme::ICE } else { PINK });
+                let (text, color) =
+                    (rating.to_string(), if side == self.player { theme::ICE } else { PINK });
                 ui.text_mid(&text, x, top + 71.0, 18.0, Weight::Bold, color, Align::Left);
                 x += ui.text_width(&text, 18.0, Weight::Bold) + 10.0;
             }

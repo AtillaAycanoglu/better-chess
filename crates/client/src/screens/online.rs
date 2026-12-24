@@ -1,7 +1,7 @@
 //! Finding a stranger to play: pick a time, search, and see who was found.
 
 use super::home::{self, Giant, HERO_TOP};
-use super::{color_name, OnlineSetup, Screen};
+use super::{color_name, rating_text, OnlineSetup, Screen};
 use crate::art::{self, Art};
 use crate::nav;
 use crate::net::{Net, OnlineMatch, Status};
@@ -258,9 +258,9 @@ fn name_box(ui: &Ui, area: Rect, card: &PlayerCard, side: Side, me: bool) {
     ui.fill(area, theme::BACKGROUND);
     let (x, align) =
         if me { (area.x + 20.0, Align::Left) } else { (area.right() - 24.0, Align::Right) };
-    let (name, size) = ui.fit(&card.profile.name, 38.0, Weight::BlackItalic, area.w - 48.0);
+    let (name, size) = ui.fit(&card.name(), 38.0, Weight::BlackItalic, area.w - 48.0);
     ui.text_mid(&name, x, area.y + 33.0, size, Weight::BlackItalic, theme::TEXT, align);
-    let text = format!("{}, plays {}", card.rating, color_name(side));
+    let text = format!("{}, plays {}", rating_text(&card.standing), color_name(side));
     let color = if me { theme::ICE } else { hex(0xFF8093) };
     ui.text_mid(&text, x, area.y + 68.0, 22.0, Weight::Bold, color, align);
 }

@@ -58,6 +58,7 @@ dependencies = [
  "chess-core",
  "macroquad",
  "protocol",
+ "ranking",
  "resvg",
  "sounds",
  "tungstenite",
@@ -72,6 +73,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "protocol",
+ "ranking",
  "rusqlite",
  "serde_json",
  "sha2",
@@ -814,6 +816,7 @@ name = "protocol"
 version = "0.2.0"
 dependencies = [
  "chess-core",
+ "ranking",
  "serde",
  "serde_json",
 ]
@@ -877,6 +880,10 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "ranking"
+version = "0.2.0"
 
 [[package]]
 name = "resvg"
