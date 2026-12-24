@@ -7,7 +7,7 @@
 //! The ladder here is the one against the computer. The online one belongs to
 //! the server, because it cannot trust what a client works out.
 
-use crate::history::{History, MatchRecord, Rival};
+use crate::history::{now, History, MatchRecord, Rival};
 use crate::settings;
 use chess_ai::Level;
 use chess_core::{Board, Color, Outcome, PieceKind};
@@ -16,7 +16,6 @@ use ranking::{
     Stats, Tier, Unlock,
 };
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
 /// The rating of each computer level. Estimates: the gaps follow matches
@@ -62,10 +61,6 @@ pub struct Player {
     pub seasons: Vec<SeasonResult>,
     /// One point for each match against the computer, oldest first.
     pub trail: Vec<TrailPoint>,
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
 }
 
 impl Player {

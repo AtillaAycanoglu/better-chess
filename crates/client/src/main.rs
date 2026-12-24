@@ -13,6 +13,7 @@ mod settings;
 mod text_input;
 mod theme;
 mod ui;
+mod unfinished;
 mod window;
 
 use art::Art;
@@ -28,6 +29,7 @@ use screens::{
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
 use ui::Ui;
+use unfinished::Unfinished;
 
 fn window_conf() -> Conf {
     Conf {
@@ -65,8 +67,19 @@ async fn main() {
     let mut audio = Audio::new();
     let mut saved = profile;
     let mut history = History::load();
+    let (mut unfinished, left) = Unfinished::open(&history);
+    if let Some(record) = left {
+        if let Err(error) = history.add(record) {
+            eprintln!("could not save the match that was left: {error}");
+        }
+        ui.toast("The match you left was counted as a loss");
+    }
+    report(unfinished.clear());
     let mut player = load_player(&history);
     let mut view = first_view(&profile);
+    // Closing goes through this loop. When the player was last warned.
+    prevent_quit();
+    let mut warned = f64::NEG_INFINITY;
 
     loop {
         ui.begin_frame();
@@ -130,10 +143,30 @@ async fn main() {
                 ui.toast("Your settings could not be saved");
             }
         }
+        let if_left = match &view {
+            View::Match(s, _) => s.if_left(),
+            _ => None,
+        };
+        report(unfinished.update(if_left.as_ref()));
+        if is_quit_requested() {
+            // Closing again within a few seconds means it.
+            if if_left.is_none() || get_time() - warned < 6.0 {
+                miniquad::window::order_quit();
+            }
+            warned = get_time();
+            ui.toast("Closing now counts as a loss. Close again to leave.");
+        }
         frame.draw(&mut ui, &art);
         audio.update(&mut ui, &profile.settings).await;
         ui.end_frame();
         next_frame().await;
+    }
+}
+
+/// Not worth a message on the screen: only the penalty for leaving is lost.
+fn report(result: std::io::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("could not keep the unfinished match: {error}");
     }
 }
 

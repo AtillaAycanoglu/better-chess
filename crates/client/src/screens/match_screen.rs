@@ -6,7 +6,7 @@ use super::{color_name, level_name, SideChoice};
 use crate::art::{self, Art};
 use crate::audio;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
-use crate::history::{FinishedMatch, Rival};
+use crate::history::{self, FinishedMatch, MatchRecord, Rival};
 use crate::settings::{EffectLevel, Profile, Settings};
 use crate::theme::{self, EffectStyle, Loadout};
 use crate::ui::{Align, Ui, Weight};
@@ -197,6 +197,24 @@ impl MatchScreen {
             self.draw_ending(ui);
         }
         finished
+    }
+
+    /// What closing the game now would leave behind: a resignation. `None`
+    /// before the player's first move and once the match is over.
+    pub fn if_left(&self) -> Option<MatchRecord> {
+        let first = if self.player == Side::White { 1 } else { 2 };
+        if self.game.outcome().is_some() || self.game.moves().len() < first {
+            return None;
+        }
+        Some(MatchRecord {
+            ended: history::now(),
+            rival: Rival::Computer(self.level),
+            player: self.player,
+            minutes: self.minutes,
+            seconds: self.played as u32,
+            outcome: Outcome::Resignation { winner: self.player.other() },
+            moves: self.game.moves().iter().map(|m| m.mv).collect(),
+        })
     }
 
     /// Whether the match is over and its last effect has played.
