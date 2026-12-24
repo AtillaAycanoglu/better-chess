@@ -1,6 +1,7 @@
 //! Pictures. Everything is vector art, turned into textures when the client
 //! starts, so shapes and colours stay editable in code.
 
+use crate::emblems::Emblems;
 use crate::theme::{self, Skin};
 use chess_core::{Color as Side, Piece, PieceKind};
 use macroquad::prelude::*;
@@ -141,6 +142,7 @@ pub struct Art {
     pub piece_sets: Vec<PieceSet>,
     /// White silhouettes cropped like the design's icons, for tinting.
     icons: [Texture2D; 6],
+    pub emblems: Emblems,
 }
 
 impl Art {
@@ -158,7 +160,7 @@ impl Art {
                 1.5,
             )
         };
-        Art { piece_sets: Vec::new(), icons: PieceKind::ALL.map(icon) }
+        Art { piece_sets: Vec::new(), icons: PieceKind::ALL.map(icon), emblems: Emblems::default() }
     }
 
     /// Makes the next missing piece set. Returns false when there is none.

@@ -5,8 +5,10 @@ pub mod home;
 pub mod loading;
 pub mod match_screen;
 pub mod matches;
+pub mod profile;
 pub mod result;
 pub mod review;
+mod rewards;
 pub mod scroll;
 pub mod settings;
 pub mod steps;
@@ -26,6 +28,7 @@ pub enum Screen {
     /// The picked match, or the one that has just ended, move by move.
     Review,
     Settings,
+    Profile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

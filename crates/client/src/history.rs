@@ -48,6 +48,11 @@ pub struct MatchRecord {
     pub moves: Vec<Move>,
 }
 
+/// Seconds since 1970 (UTC).
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
+}
+
 /// A match with all its positions: one that just ended, or one from the history.
 #[derive(Clone, Debug)]
 pub struct FinishedMatch {
@@ -65,7 +70,7 @@ impl FinishedMatch {
         seconds: u32,
     ) -> FinishedMatch {
         let record = MatchRecord {
-            ended: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs()),
+            ended: now(),
             rival,
             player,
             minutes,
@@ -192,7 +197,7 @@ impl MatchRecord {
         (game.outcome() == Some(self.outcome)).then(|| FinishedMatch { game, record: self.clone() })
     }
 
-    fn to_line(&self) -> String {
+    pub fn to_line(&self) -> String {
         let moves: Vec<String> = self.moves.iter().map(Move::to_string).collect();
         [
             format!("ended={}", self.ended),
@@ -206,7 +211,7 @@ impl MatchRecord {
         .join("\t")
     }
 
-    fn parse(line: &str) -> Option<MatchRecord> {
+    pub fn parse(line: &str) -> Option<MatchRecord> {
         let field = |name: &str| {
             line.split('\t').filter_map(|f| f.split_once('=')).find(|f| f.0 == name).map(|f| f.1)
         };

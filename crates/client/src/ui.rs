@@ -140,7 +140,10 @@ impl Ui {
 
     /// Shows a short message at the bottom of the window.
     pub fn toast(&mut self, message: impl Into<String>) {
-        self.toast = Some((message.into(), 2.2));
+        let message = message.into();
+        // Longer messages stay longer.
+        let seconds = (message.chars().count() as f32 * 0.075).max(2.2);
+        self.toast = Some((message, seconds));
     }
 
     fn font(&self, weight: Weight) -> &Font {

@@ -2,17 +2,19 @@
 //! thinking thread.
 
 use super::board::{self, Place, Slide, BOARD, PANEL_X, SQUARE, STRIP_H};
+use super::profile::fit;
 use super::{color_name, level_name, SideChoice};
 use crate::art::{self, Art};
 use crate::audio;
 use crate::effects::{Effects, MOVE_TIME};
-use crate::history::{FinishedMatch, Rival};
+use crate::history::{self, FinishedMatch, MatchRecord, Rival};
 use crate::settings::{Profile, Settings};
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use chess_ai::Level;
 use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, Square};
 use macroquad::prelude::*;
+use ranking::Name;
 use sounds::Sound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -68,6 +70,8 @@ pub struct MatchScreen {
     level: Level,
     loadout: Loadout,
     settings: Settings,
+    /// The player's name.
+    name: String,
     /// Minutes each player started with.
     minutes: Option<u32>,
     /// Seconds since the match began.
@@ -95,7 +99,7 @@ pub struct MatchScreen {
 }
 
 impl MatchScreen {
-    pub fn new(profile: &Profile) -> MatchScreen {
+    pub fn new(profile: &Profile, name: Name) -> MatchScreen {
         let Profile { settings, loadout, setup, .. } = *profile;
         let player = match setup.side {
             SideChoice::White => Side::White,
@@ -109,6 +113,7 @@ impl MatchScreen {
             level: setup.level,
             loadout,
             settings,
+            name: name.to_string(),
             minutes: setup.minutes,
             played: 0.0,
             clocks: setup.minutes.map(|m| [m as f32 * 60.0; 2]),
@@ -175,6 +180,24 @@ impl MatchScreen {
             self.draw_ending(ui);
         }
         finished
+    }
+
+    /// What closing the game now would leave behind: a resignation. `None`
+    /// before the player's first move and once the match is over.
+    pub fn if_left(&self) -> Option<MatchRecord> {
+        let first = if self.player == Side::White { 1 } else { 2 };
+        if self.game.outcome().is_some() || self.game.moves().len() < first {
+            return None;
+        }
+        Some(MatchRecord {
+            ended: history::now(),
+            rival: Rival::Computer(self.level),
+            player: self.player,
+            minutes: self.minutes,
+            seconds: self.played as u32,
+            outcome: Outcome::Resignation { winner: self.player.other() },
+            moves: self.game.moves().iter().map(|m| m.mv).collect(),
+        })
     }
 
     /// Whether the match is over and its last effect has played.
@@ -420,9 +443,10 @@ impl MatchScreen {
         for (i, side) in [self.player.other(), self.player].into_iter().enumerate() {
             let top = [36.0, 476.0][i];
             art::draw(&self.strips[i], Rect::new(PANEL_X, top, 576.0, STRIP_H), WHITE);
-            let name = if side == self.player { "YOU" } else { level_name(self.level) };
+            let name = if side == self.player { &self.name } else { level_name(self.level) };
             let left = PANEL_X + 150.0;
-            ui.text_mid(name, left, top + 39.0, 28.0, Weight::ExtraBold, theme::TEXT, Align::Left);
+            let size = fit(ui, name, 28.0, Weight::ExtraBold, 200.0);
+            ui.text_mid(name, left, top + 39.0, size, Weight::ExtraBold, theme::TEXT, Align::Left);
             let running = playing && side == to_move;
             let status = match (running, side == self.player) {
                 (true, true) => format!("{}, your move", color_name(side)),

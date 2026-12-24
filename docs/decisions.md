@@ -23,6 +23,12 @@
 - Bakiyenin oyuncunun bilgisayarında değil sunucuda tutulması. Yoksa hileyle üretilebilir.
 - Ayrı üyelik olmaması, oyuncunun Steam hesabından tanınması.
 - Seviye adları (Pawn, Knight, Rook, Queen, King) ve süre seçenekleri.
+- Rank sistemi (oyunun sahibi istedi, ayrıntıları Claude seçti): başlangıç 1200 puan, bölüm başına 80 puan, kademe adları,
+  5 yerleştirme maçı. Tabanın 30 puan altına inmeden rank düşmez. Sezon üç ay; yeni sezon puanı %25 oranında 1200'e çeker.
+- Bilgisayara karşı ve çevrimiçi rank ayrı tutulur. Çevrimiçi olanı sunucu hesaplar.
+- Profil (oyunun sahibi istedi, içeriği Claude seçti): avatar, renk, çerçeve, unvan ve afişler. Rank çerçeveleri ve
+  başarım ödülleri satılmaz, yalnızca kazanılır.
+- Oyuncu adı 3-16 karakter, Latin harfleri (Türkçe harfler dahil). Başka alfabeler benzer harflerle taklide yol açtığı için kapalı.
 - Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
 
 ## Teknik seçimler (Claude yaptı)
@@ -34,6 +40,8 @@
 - **Prototipte Crowns gösterilmiyor:** Gerçek bir bakiye yok, sahte sayı göstermek yanıltıcı olurdu.
 - **Sesler kodla üretiliyor:** Hazır kayıt kullanılmadığı için lisans sorunu yok. Müzik ve ses düzeyleri öneri.
 - **Ayar dosyası düz metin:** Her satır bir ayar. Bozuk ya da eksik satır yalnızca kendi ayarını varsayılana döndürür.
+- **Puan yöntemi Glicko-1:** Elo'ya benzer ama puanın ne kadar kesin olduğunu da tutar, yeni oyuncu yerini çabuk bulur. Serbestçe kullanılabilir.
+- **Rank maç kaydından hesaplanıyor:** Ayrı dosyada tutulmadığı için kayıtla çelişemez. 100 yarım hamlelik 1000 maç yaklaşık 0,6 saniye.
 - **Yazı tipi Saira Condensed:** SIL Open Font License, lisansı oyunla birlikte dağıtılmalı.
 
 ## Steam ile ilgili bilinenler
@@ -44,6 +52,6 @@
 
 ## Henüz konuşulmadı
 
-Puan ve sıralama sistemi, sunucunun nerede çalışacağı, hileye karşı önlem, oyunun ücretli mi
+Sunucunun nerede çalışacağı, hileye karşı önlem, oyunun ücretli mi
 ücretsiz mi olacağı, gerçek fiyatlar, erken terk edenin Crowns alıp almayacağı,
 deponun lisansı.
