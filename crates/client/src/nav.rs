@@ -34,7 +34,7 @@ pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
         (Tab::Home, "HOME", Some(Screen::Home)),
         (Tab::Store, "STORE", None),
         (Tab::Collection, "COLLECTION", Some(Screen::Collection)),
-        (Tab::Matches, "MATCHES", None),
+        (Tab::Matches, "MATCHES", Some(Screen::Matches)),
     ];
     let mut picked = None;
     let mut x = 236.0;

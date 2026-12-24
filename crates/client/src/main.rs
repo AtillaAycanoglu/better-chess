@@ -18,8 +18,8 @@ use history::{FinishedMatch, History};
 use macroquad::prelude::*;
 use screens::{
     collection::Collection, computer::Computer, home::Home, loading::Loading,
-    match_screen::MatchScreen, result::ResultScreen, settings::SettingsScreen, welcome::Welcome,
-    Screen,
+    match_screen::MatchScreen, matches::Matches, result::ResultScreen, review::Review,
+    settings::SettingsScreen, welcome::Welcome, Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -52,6 +52,9 @@ enum View {
     /// The match and, once it is over, what goes to the result screen.
     Match(Box<MatchScreen>, Option<Box<FinishedMatch>>),
     Result(ResultScreen, Box<FinishedMatch>),
+    Matches(Box<Matches>),
+    /// The replay, and the list to go back to.
+    Review(Box<Review>, Box<Matches>),
 }
 
 #[macroquad::main(window_conf)]
@@ -72,7 +75,7 @@ async fn main() {
                 let stay = cfg!(debug_assertions)
                     && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
                 if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
-                    view = first_view(&profile);
+                    view = first_view(&profile, &history);
                 }
                 None
             }
@@ -81,6 +84,8 @@ async fn main() {
             View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
             View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
             View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
+            View::Matches(s) => s.frame(&mut ui, &art, &history, &profile.loadout),
+            View::Review(s, _) => s.frame(&mut ui, &art),
             View::Result(s, done) => s.frame(&mut ui, &art, done),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
@@ -109,6 +114,14 @@ async fn main() {
             Some(Screen::Settings) => {
                 view = View::Settings(Box::new(SettingsScreen::new(&profile)));
             }
+            Some(Screen::Matches) => {
+                view = match view {
+                    // As it was left, with the same match picked.
+                    View::Review(_, matches) => View::Matches(matches),
+                    _ => View::Matches(Box::new(Matches::new(&history, None))),
+                };
+            }
+            Some(Screen::Review) => view = review(view, &history, &profile),
             None => {}
         }
         // Not in the middle of dragging a slider.
@@ -135,10 +148,27 @@ async fn main() {
     }
 }
 
+/// The replay of the match that `view` is about.
+fn review(view: View, history: &History, profile: &Profile) -> View {
+    let matches = match view {
+        View::Matches(matches) => matches,
+        View::Result(_, done) => {
+            let matches = Matches::new(history, Some(&done.record));
+            return View::Review(Box::new(Review::new(*done, profile)), Box::new(matches));
+        }
+        other => return other,
+    };
+    match matches.picked().cloned() {
+        Some(done) => View::Review(Box::new(Review::new(done, profile)), matches),
+        None => View::Matches(matches),
+    }
+}
+
 /// What follows Loading: Home, or Welcome as long as the player has not answered
 /// it. In debug builds also the screen named by `BC_SCREEN`: `loading` (stays
-/// open), `welcome`, `home`, `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
-fn first_view(profile: &Profile) -> View {
+/// open), `welcome`, `home`, `computer`, `collection`, `matches`, `review` (the
+/// newest match), `settings`, `match`, `victory`, `defeat` or `draw`.
+fn first_view(profile: &Profile, history: &History) -> View {
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
         use chess_core::{Color, Game, Move};
@@ -161,6 +191,14 @@ fn first_view(profile: &Profile) -> View {
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
             "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
+            "matches" => return View::Matches(Box::new(Matches::new(history, None))),
+            "review" => {
+                return review(
+                    View::Matches(Box::new(Matches::new(history, None))),
+                    history,
+                    profile,
+                );
+            }
             "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
             "victory" => return done(mate, Color::White),
             "defeat" => return done(mate, Color::Black),
@@ -168,6 +206,7 @@ fn first_view(profile: &Profile) -> View {
             _ => {}
         }
     }
+    let _ = history;
     if profile.answered {
         View::Home(Home::new())
     } else {

@@ -380,6 +380,11 @@ impl Effects {
         self.live.retain(|live| !live.done());
     }
 
+    /// Stops all effects at once.
+    pub fn clear(&mut self) {
+        self.live.clear();
+    }
+
     /// Draws what belongs under the pieces.
     pub fn draw_below(&self, ui: &Ui) {
         for live in &self.live {
