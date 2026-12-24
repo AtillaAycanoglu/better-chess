@@ -57,6 +57,7 @@ dependencies = [
  "chess-ai",
  "chess-core",
  "macroquad",
+ "ranking",
  "resvg",
  "sounds",
  "windows-sys",
@@ -506,6 +507,10 @@ dependencies = [
  "quad-alsa-sys",
  "winapi",
 ]
+
+[[package]]
+name = "ranking"
+version = "0.2.0"
 
 [[package]]
 name = "resvg"

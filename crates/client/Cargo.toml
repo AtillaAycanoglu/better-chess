@@ -8,6 +8,7 @@ publish.workspace = true
 chess-core.workspace = true
 chess-ai.workspace = true
 sounds.workspace = true
+ranking.workspace = true
 macroquad = { version = "0.4.16", features = ["audio"] }
 resvg = { version = "0.51", default-features = false }
 

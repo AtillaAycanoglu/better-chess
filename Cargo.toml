@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/chess-core", "crates/chess-ai", "crates/client", "crates/sounds"]
+members = ["crates/chess-core", "crates/chess-ai", "crates/client", "crates/sounds", "crates/ranking"]
 
 [workspace.package]
 version = "0.2.0"
@@ -11,6 +11,7 @@ publish = false
 chess-core = { path = "crates/chess-core" }
 chess-ai = { path = "crates/chess-ai" }
 sounds = { path = "crates/sounds" }
+ranking = { path = "crates/ranking" }
 
 # The AI, the rules and the sound synthesis must stay fast in debug builds too.
 [profile.dev.package.chess-core]
