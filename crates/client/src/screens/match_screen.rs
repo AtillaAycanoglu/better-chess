@@ -1,10 +1,11 @@
 //! The match against the computer: board, clocks, move list and the computer's
 //! thinking thread.
 
-use super::{color_name, level_name, FinishedMatch, SideChoice};
+use super::{color_name, level_name, SideChoice};
 use crate::art::{self, Art};
 use crate::audio;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
+use crate::history::{FinishedMatch, Rival};
 use crate::settings::{EffectLevel, Profile, Settings};
 use crate::theme::{self, EffectStyle, Loadout};
 use crate::ui::{Align, Ui, Weight};
@@ -81,6 +82,10 @@ pub struct MatchScreen {
     level: Level,
     loadout: Loadout,
     settings: Settings,
+    /// Minutes each player started with.
+    minutes: Option<u32>,
+    /// Seconds since the match began.
+    played: f32,
     /// Seconds left for white and black, or `None` without clocks.
     clocks: Option<[f32; 2]>,
     selected: Option<Square>,
@@ -118,6 +123,8 @@ impl MatchScreen {
             level: setup.level,
             loadout,
             settings,
+            minutes: setup.minutes,
+            played: 0.0,
             clocks: setup.minutes.map(|m| [m as f32 * 60.0; 2]),
             selected: None,
             dragging: false,
@@ -137,8 +144,10 @@ impl MatchScreen {
         }
     }
 
-    /// Returns the match once it is over and the last effect has played.
+    /// Returns the match in the frame it ends. The screen plays on until
+    /// [`MatchScreen::is_done`].
     pub fn frame(&mut self, ui: &mut Ui, art: &Art) -> Option<FinishedMatch> {
+        let mut finished = None;
         let dt = get_frame_time();
         self.tick(dt);
         self.computer_turn();
@@ -171,18 +180,23 @@ impl MatchScreen {
                     None => Sound::Draw,
                 };
                 ui.play(sound, BANNER_TIME - audio::LATENCY);
+                finished = Some(FinishedMatch::new(
+                    self.game.clone(),
+                    self.player,
+                    Rival::Computer(self.level),
+                    self.minutes,
+                    self.played as u32,
+                ));
             }
             self.ended += dt;
             self.draw_ending(ui);
-            if self.ended > ENDING_TIME {
-                return Some(FinishedMatch {
-                    game: self.game.clone(),
-                    player: self.player,
-                    level: self.level,
-                });
-            }
         }
-        None
+        finished
+    }
+
+    /// Whether the match is over and its last effect has played.
+    pub fn is_done(&self) -> bool {
+        self.ended > ENDING_TIME
     }
 
     fn tick(&mut self, dt: f32) {
@@ -196,6 +210,7 @@ impl MatchScreen {
         if self.game.outcome().is_some() {
             return;
         }
+        self.played += dt;
         let side = self.game.board().side_to_move();
         if let Some(clocks) = &mut self.clocks {
             let left = &mut clocks[side.index()];

@@ -1,7 +1,8 @@
 //! The end of a match: victory, defeat or draw.
 
-use super::{color_name, level_name, FinishedMatch, Screen};
+use super::{color_name, rival_name, Screen};
 use crate::art::{self, Art};
+use crate::history::FinishedMatch;
 use crate::ui::{Align, Ui, Weight};
 use crate::{nav, theme};
 use chess_core::{Board, Color as Side, Outcome, PieceKind};
@@ -26,7 +27,7 @@ enum Ending {
 impl Ending {
     fn of(done: &FinishedMatch) -> Ending {
         match done.game.outcome().and_then(Outcome::winner) {
-            Some(winner) if winner == done.player => Ending::Victory,
+            Some(winner) if winner == done.record.player => Ending::Victory,
             Some(_) => Ending::Defeat,
             None => Ending::Draw,
         }
@@ -115,12 +116,12 @@ impl Scene {
     fn new(done: &FinishedMatch) -> Scene {
         let ending = Ending::of(done);
         let fill = |side| if side == Side::White { "#F4F2FF" } else { "#14060F" };
-        let (mine, theirs) = (fill(done.player), fill(done.player.other()));
+        let (mine, theirs) = (fill(done.record.player), fill(done.record.player.other()));
         let mut kings = Vec::new();
         let picture = match ending {
             Ending::Victory => {
                 // A fallen white king is dimmed: the white title lies over it.
-                let fallen = if done.player == Side::Black { "#5B5480" } else { theirs };
+                let fallen = if done.record.player == Side::Black { "#5B5480" } else { theirs };
                 split_sides(930.0, 190.0)
                     + &art::silhouette(
                         PieceKind::Queen,
@@ -343,8 +344,7 @@ fn final_piece(done: &FinishedMatch) -> PieceKind {
 /// How the match ended, and who played whom.
 fn sentences(done: &FinishedMatch) -> [String; 2] {
     let game = &done.game;
-    let level = level_name(done.level);
-    let rival = level[..1].to_owned() + &level[1..].to_lowercase();
+    let rival = rival_name(&done.record.rival);
     // The last move's number, and the number of the move being thought about.
     let last = game.moves().len().div_ceil(2);
     let now = game.moves().len() / 2 + 1;
@@ -352,11 +352,11 @@ fn sentences(done: &FinishedMatch) -> [String; 2] {
 
     let how = match game.outcome().unwrap_or(Outcome::Agreement) {
         Outcome::Checkmate { .. } => format!("Checkmate on move {last} with {san}."),
-        Outcome::Resignation { winner } if winner == done.player => {
+        Outcome::Resignation { winner } if winner == done.record.player => {
             format!("Your rival resigned on move {now}.")
         }
         Outcome::Resignation { .. } => format!("You resigned on move {now}."),
-        Outcome::TimeOut { winner } if winner == done.player => {
+        Outcome::TimeOut { winner } if winner == done.record.player => {
             format!("Your rival's time ran out on move {now}.")
         }
         Outcome::TimeOut { .. } => format!("Your time ran out on move {now}."),
@@ -377,7 +377,7 @@ fn sentences(done: &FinishedMatch) -> [String; 2] {
         Ending::Defeat => "lost to",
         Ending::Draw => "drew with",
     };
-    [how, format!("You {result} {rival} as {}.", color_name(done.player))]
+    [how, format!("You {result} {rival} as {}.", color_name(done.record.player))]
 }
 
 /// Your side of the match in numbers.
@@ -385,7 +385,11 @@ fn facts(done: &FinishedMatch) -> [Fact; 4] {
     let game = &done.game;
     let mine = || {
         let turns = game.positions().iter().map(Board::side_to_move);
-        game.moves().iter().zip(turns).filter(|(_, side)| *side == done.player).map(|(m, _)| m)
+        game.moves()
+            .iter()
+            .zip(turns)
+            .filter(|(_, side)| *side == done.record.player)
+            .map(|(m, _)| m)
     };
     let counted = |n: usize, one: &str, many: &str| {
         (n.to_string(), if n == 1 { one } else { many }.to_owned())
@@ -393,7 +397,7 @@ fn facts(done: &FinishedMatch) -> [Fact; 4] {
     let balance: i32 = game
         .board()
         .pieces()
-        .map(|(_, p)| if p.color == done.player { value(p.kind) } else { -value(p.kind) })
+        .map(|(_, p)| if p.color == done.record.player { value(p.kind) } else { -value(p.kind) })
         .sum();
     [
         counted(mine().count(), "Move played", "Moves played"),
@@ -428,6 +432,7 @@ fn value(kind: PieceKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::{MatchRecord, Rival};
     use chess_ai::Level;
     use chess_core::{Game, Move};
 
@@ -435,7 +440,17 @@ mod tests {
         for m in moves.split_whitespace() {
             assert!(game.play(Move::parse_uci(m).unwrap()), "{m}");
         }
-        FinishedMatch { game, player, level: Level::Knight }
+        // Some tests end the game afterwards, so the record is filled in here.
+        let record = MatchRecord {
+            ended: 0,
+            rival: Rival::Computer(Level::Knight),
+            player,
+            minutes: None,
+            seconds: 0,
+            outcome: game.outcome().unwrap_or(Outcome::Agreement),
+            moves: Vec::new(),
+        };
+        FinishedMatch { game, record }
     }
 
     fn from_fen(fen: &str, moves: &str) -> String {
