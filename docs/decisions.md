@@ -1,0 +1,46 @@
+# Kararlar
+
+"Karar" oyunun sahibinin söylediği ya da seçtiği şeydir, ona sormadan değiştirme.
+"Öneri" Claude'un eklediği ve henüz onaylanmamış şeydir, değişebilir.
+
+## Oyunun sahibinin kararları (24 Aralık 2026)
+
+- Steam için, efektli ve özgün bir 2D satranç oyunu.
+- Rust ile yazılır.
+- Yalnızca kendi istemcisiyle oynanır. Menüler ve maçlar aynı pencerede geçer, tam ekran yok.
+- Oyunun tamamı İngilizce.
+- İlk sürümde üç mod olacak: bilgisayara karşı, arkadaşla ve tanımadığın rakiple çevrimiçi eşleşme.
+- Mağaza ve oyun içi para olacak. Para hem oynayarak kazanılacak hem gerçek parayla satın alınacak.
+- Görünüm "Karanlık arena": kırmızı ve mavi bölünmüş zemin, büyük siluetler, üstte menü.
+  Üç seçenek arasından seçildi ([1](../design/looks/look-1.png), [2](../design/looks/look-2.png),
+  [3](../design/looks/look-3.png)). Daha önceki ilk taslak beğenilmedi.
+
+## Öneriler, onay bekliyor
+
+- Paranın adı "Crowns", ürün adları, fiyatlar ve maç ödülleri.
+- Mağazada yalnızca görünüm satılması, maçta üstünlük sağlayan bir şey olmaması.
+- Bakiyenin oyuncunun bilgisayarında değil sunucuda tutulması. Yoksa hileyle üretilebilir.
+- Ayrı üyelik olmaması, oyuncunun Steam hesabından tanınması.
+- Seviye adları (Pawn, Knight, Rook, Queen, King) ve süre seçenekleri.
+- Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
+
+## Teknik seçimler (Claude yaptı)
+
+- **macroquad:** 2D için yeterli, küçük ve hızlı derleniyor, Windows'ta ek dosya istemiyor.
+- **Kendi kurallarımız ve yapay zekâmız:** Oyun satılacak. Hazır seçeneklerin güçlüleri GPL lisanslı ve
+  oyunun kodunu da açmayı gerektirirdi.
+- **Resimler kodda SVG:** `resvg` açılışta dokuya çeviriyor. Renk ve şekil dosya düzenlemeden değişiyor.
+- **Prototipte Crowns gösterilmiyor:** Gerçek bir bakiye yok, sahte sayı göstermek yanıltıcı olurdu.
+- **Yazı tipi Saira Condensed:** SIL Open Font License, lisansı oyunla birlikte dağıtılmalı.
+
+## Steam ile ilgili bilinenler
+
+- Oyun içinde gerçek parayla satış
+  [Steam'in ödeme sisteminden](https://partner.steamgames.com/doc/features/microtransactions) geçmek zorunda.
+- Oyuncu [Steam oturumundan tanınabilir](https://partner.steamgames.com/doc/features/auth).
+
+## Henüz konuşulmadı
+
+Puan ve sıralama sistemi, sunucunun nerede çalışacağı, hileye karşı önlem, oyunun ücretli mi
+ücretsiz mi olacağı, gerçek fiyatlar, erken terk edenin Crowns alıp almayacağı, müzik ve sesler,
+deponun lisansı.

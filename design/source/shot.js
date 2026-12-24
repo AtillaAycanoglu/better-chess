@@ -1,0 +1,2 @@
+const {chromium}=require('playwright'),fs=require('fs');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1280,height:720},deviceScaleFactor:2});
+for(const n of process.argv.slice(2)){let h=fs.readFileSync('project/'+n+'.dc.html','utf8');const st=h.match(/<helmet>([\s\S]*?)<\/helmet>/)[1];const bd=h.match(/<\/helmet>([\s\S]*?)<\/x-dc>/)[1];await p.setContent(st+bd);await p.waitForTimeout(1500);await p.screenshot({path:'/tmp/'+n+'.png'})}await b.close()})()

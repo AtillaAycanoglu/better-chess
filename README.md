@@ -20,25 +20,13 @@ cargo build --release --target x86_64-pc-windows-gnu
 Geliştirme sırasında bir ekranı doğrudan açmak için (yalnızca `--release` olmadan):
 `BC_SCREEN=match cargo run`. Değerler: `computer`, `collection`, `match`, `victory`, `defeat`, `draw`.
 
-## Yapı
+## Nereden başlamalı
 
-| Klasör | İçerik |
-| --- | --- |
-| `crates/chess-core` | Satranç kuralları. Grafik ve ağdan bağımsız, ileride sunucu da kullanabilir. |
-| `crates/chess-ai` | Bilgisayar rakibi, beş seviye. |
-| `crates/client` | Oyun penceresi, ekranlar ve efektler. |
+- [CLAUDE.md](CLAUDE.md): kod yapısı, komutlar ve uyulacak kurallar. Claude ile çalışanlar da buradan başlar.
+- [docs/status.md](docs/status.md): ne çalışıyor, ne eksik, sırada ne var
+- [docs/decisions.md](docs/decisions.md): alınan kararlar ve onay bekleyen öneriler
+- [design/](design/README.md): 14 ekranın tasarımı
 
-İstemcide sık değişecek yerler:
-
-- Renkler, taş takımları ve tahtalar: `crates/client/src/theme.rs`
-- Hamle efektleri ve süreleri: `crates/client/src/effects.rs`
-- Ekranlar: `crates/client/src/screens/`
-
-## Kararlar
-
-- Oyun yalnızca kendi penceresinde oynanır, tam ekran yoktur.
-- Oyun içindeki bütün metinler İngilizcedir.
-- Koordinatlar 1280x720 tasarıma göredir; üstteki 36 birim işletim sisteminin pencere çubuğudur.
-- Oyun ticari çıkacağı için GPL lisanslı kütüphane (örneğin `shakmaty`, Stockfish) eklenmez.
+![Maç ekranı](docs/screenshots/match.png)
 
 Yazı tipi Saira Condensed, SIL Open Font License ile kullanılıyor (`crates/client/assets/fonts/OFL.txt`).
