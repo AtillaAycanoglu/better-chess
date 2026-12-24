@@ -10,6 +10,7 @@ mod nav;
 mod player;
 mod screens;
 mod settings;
+mod text_input;
 mod theme;
 mod ui;
 mod window;
