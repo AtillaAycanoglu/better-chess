@@ -73,9 +73,11 @@ dependencies = [
  "getrandom 0.4.4",
  "protocol",
  "rusqlite",
+ "serde_json",
  "sha2",
  "tokio",
  "tokio-tungstenite",
+ "tungstenite",
 ]
 
 [[package]]

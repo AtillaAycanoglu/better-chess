@@ -17,6 +17,8 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 - 13 ses ve 80 saniyelik müzik. Hepsini açılışta `crates/sounds` hesaplıyor, hazır kayıt yok.
 - Ayarlar, seçilen görünüm ve son maç seçimi diske kaydediliyor. Windows'ta
   `%APPDATA%\Better Chess\settings.txt`, Linux'ta `~/.config/Better Chess/settings.txt`.
+- Çevrimiçi oyunun sunucusu (`crates/server`, [belgesi](../crates/server/README.md)): hesap, arkadaş listesi, davet,
+  rakip arama, saatli maç, yeniden bağlanma, rövanş, puan, Crowns ve mağaza. Henüz hiçbir yerde yayında değil.
 
 ## Tasarımı hazır, kodu yok
 
@@ -48,12 +50,17 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 - Zayıf seviyeler oyun sonunu bitiremiyor: Knight kale ve şahla, Pawn vezir ve şahla mat edemiyor.
 - Linux'ta kenarlar tırtıklı, macroquad orada kenar yumuşatmayı açmıyor gibi görünüyor.
 - Windows sürümü imzasız, Windows açılışta uyarabilir.
+- Sunucudaki puan kuralı geçici (düz Elo). Yerine konacak tek dosya `crates/server/src/rating.rs`.
+- Sunucu yeniden başlarsa süren maçlar sonuçsuz kaybolur.
+- Crowns paketleri satın alınamaz, Steam ödemesi bağlı değil.
 
 ## Denenenler
 
 - Hamle üretimi yayımlanmış perft sayılarıyla aynı.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
+- Sunucu programına gerçek bağlantıyla iki istemci bağlanıp mata kadar oynadı, sunucu yeniden başlayınca hesap durdu.
+  Çok sayıda oyuncuyla ve internet üzerinden denenmedi.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 36/40, Rook-Knight 19/20, Queen-Rook 10/10, King-Queen 6/6.
 

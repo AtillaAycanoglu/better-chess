@@ -24,6 +24,9 @@
 - Ayrı üyelik olmaması, oyuncunun Steam hesabından tanınması.
 - Seviye adları (Pawn, Knight, Rook, Queen, King) ve süre seçenekleri.
 - Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
+- Çevrimiçi maç kuralları: ilk hamle için 45 saniye, kopan oyuncuya 60 saniye, iki taraf da oynamadan biten maç sayılmaz.
+- Crowns yalnızca tanımadığın rakiple kazanılır. Terk eden en az 10 yarım hamle oynandıysa bitirme ödülünü alır,
+  bağlantısı kopup dönmeyen almaz. Aynı iki oyuncunun günde ilk 3 maçı öder, bir oyuncuya günde en çok 20 maç öder.
 
 ## Teknik seçimler (Claude yaptı)
 
@@ -35,6 +38,8 @@
 - **Sesler kodla üretiliyor:** Hazır kayıt kullanılmadığı için lisans sorunu yok. Müzik ve ses düzeyleri öneri.
 - **Ayar dosyası düz metin:** Her satır bir ayar. Bozuk ya da eksik satır yalnızca kendi ayarını varsayılana döndürür.
 - **Yazı tipi Saira Condensed:** SIL Open Font License, lisansı oyunla birlikte dağıtılmalı.
+- **Sunucu tek program ve tek SQLite dosyası:** Ayrı veritabanı sunucusu gerekmiyor, yedeği tek dosya. Bütün kararları
+  tek iş parçacığı veriyor. Çok büyürse bölünmesi gerekir.
 
 ## Steam ile ilgili bilinenler
 
