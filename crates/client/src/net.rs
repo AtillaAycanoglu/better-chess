@@ -97,7 +97,16 @@ pub struct OnlineMatch {
     clocks_at: Instant,
     pub draw_offer: Option<Color>,
     pub draw_declined: bool,
+    /// You can offer a draw once between two of your moves.
+    may_offer: bool,
     pub rival_connected: bool,
+    /// When the rival's connection was lost, if this client saw it happen.
+    rival_lost_at: Option<Instant>,
+    /// How often the server replaced the whole match with its own state.
+    pub resets: u32,
+    /// The match was joined again after a lost connection or a restart, so
+    /// this client does not know when the last move was made.
+    resumed: bool,
     pub over: Option<MatchOver>,
     /// The rival asked for another match.
     pub rematch_offered: bool,
@@ -125,7 +134,11 @@ impl OnlineMatch {
             clocks_at: Instant::now(),
             draw_offer: state.draw_offer.map(Color::from),
             draw_declined: false,
+            may_offer: true,
             rival_connected: state.rival_connected,
+            rival_lost_at: None,
+            resets: 0,
+            resumed: false,
             over: None,
             rematch_offered: false,
             rematch_off: false,
@@ -141,6 +154,34 @@ impl OnlineMatch {
             *running = (*running - self.clocks_at.elapsed().as_secs_f32()).max(0.0);
         }
         left
+    }
+
+    /// Whether the server would pass on a draw offer of yours now.
+    pub fn can_offer_draw(&self) -> bool {
+        self.may_offer && !self.waits_for_first_moves()
+    }
+
+    /// Seconds the side to move has left for its first move. `None` later in
+    /// the match or when that is not known.
+    pub fn first_move_left(&self) -> Option<f32> {
+        let left = protocol::FIRST_MOVE_SECONDS as f32 - self.clocks_at.elapsed().as_secs_f32();
+        (self.waits_for_first_moves() && !self.resumed).then_some(left.max(0.0))
+    }
+
+    /// The match can still be called off.
+    pub fn waits_for_first_moves(&self) -> bool {
+        self.over.is_none() && self.game.moves().len() < 2
+    }
+
+    /// Seconds the rival has left to connect again, when that is known.
+    pub fn rival_time_left(&self) -> Option<f32> {
+        let lost = self.rival_lost_at?.elapsed().as_secs_f32();
+        Some((protocol::RECONNECT_SECONDS as f32 - lost).max(0.0))
+    }
+
+    /// The match was called off, or ended in a way this client cannot show.
+    pub fn called_off(&self) -> bool {
+        self.over.is_some() && self.game.outcome().is_none()
     }
 
     /// Ends `game` the way the server says.
@@ -193,6 +234,7 @@ pub struct Net {
     pub requests: Vec<PlayerCard>,
     /// Minutes of the running search for an opponent.
     pub searching: Option<u32>,
+    searching_since: Instant,
     pub sent_invite: Option<SentInvite>,
     pub invites: Vec<Invited>,
     /// The running match, or the last one until it is left.
@@ -202,6 +244,10 @@ pub struct Net {
     server: Option<String>,
     token: Option<String>,
     profile: Profile,
+    /// What the server was last told about `profile`.
+    told: Profile,
+    /// The match that `Welcome` announced as still running.
+    resuming: Option<protocol::MatchId>,
     link: Option<Link>,
     retry_at: Instant,
     failures: usize,
@@ -229,13 +275,16 @@ impl Net {
             friends: Vec::new(),
             requests: Vec::new(),
             searching: None,
+            searching_since: now,
             sent_invite: None,
             invites: Vec::new(),
             current: None,
             events: VecDeque::new(),
             server,
             token,
+            told: profile.clone(),
             profile,
+            resuming: None,
             link: None,
             retry_at: now,
             failures: 0,
@@ -256,10 +305,42 @@ impl Net {
     }
 
     /// Tells the server how you look now, if that changed.
+    // For the coming profile screen.
+    #[allow(dead_code)]
     pub fn set_profile(&mut self, profile: Profile) {
-        if self.profile != profile {
-            self.profile = profile.clone();
-            self.send(ClientMessage::SetProfile { profile });
+        self.profile = profile;
+        self.tell_profile();
+    }
+
+    fn tell_profile(&mut self) {
+        if self.is_online() && self.told != self.profile {
+            self.told = self.profile.clone();
+            self.send(ClientMessage::SetProfile { profile: self.told.clone() });
+        }
+    }
+
+    /// Seconds since the running search began.
+    pub fn searched_for(&self) -> f32 {
+        self.searching_since.elapsed().as_secs_f32()
+    }
+
+    /// Whether the last attempts to connect have failed.
+    pub fn is_unreachable(&self) -> bool {
+        self.status == Status::Connecting && self.failures > 1
+    }
+
+    /// Whether [`Net::retry`] can help.
+    pub fn can_retry(&self) -> bool {
+        matches!(self.status, Status::Refused(why) if why != Refusal::Version)
+    }
+
+    /// Connects again after the server refused this client.
+    pub fn retry(&mut self) {
+        if self.can_retry() {
+            self.link = None;
+            self.failures = 0;
+            self.retry_at = Instant::now();
+            self.status = Status::Connecting;
         }
     }
 
@@ -283,12 +364,12 @@ impl Net {
                 self.link = Some(open(url));
             }
         }
-        loop {
-            let Some(link) = &self.link else { break };
+        while let Some(link) = &self.link {
             match link.said.try_recv() {
                 Ok(FromSocket::Open) => {
                     let auth = self.token.clone().map_or(Auth::New, Auth::Token);
                     let profile = self.profile.clone();
+                    self.told = profile.clone();
                     let version = protocol::VERSION;
                     let _ = link.out.send(ClientMessage::Hello { version, auth, profile });
                 }
@@ -328,6 +409,17 @@ impl Net {
         self.current.as_mut().filter(|m| m.id == id)
     }
 
+    /// Takes over the server's state. Returns whether it is about the match
+    /// that this client already had.
+    fn replace_match(&mut self, state: MatchState, resumed: bool) -> bool {
+        let known = self.playing(state.id).map(|old| old.resets + 1);
+        let mut current = OnlineMatch::new(state);
+        current.resets = known.unwrap_or(0);
+        current.resumed = resumed;
+        self.current = Some(current);
+        known.is_some()
+    }
+
     fn hear(&mut self, message: ServerMessage) {
         use ServerMessage as S;
         match message {
@@ -343,6 +435,9 @@ impl Net {
                 self.account = Some(account);
                 self.payments = payments;
                 self.ping_at = Instant::now();
+                self.resuming = playing;
+                // It may have changed while the server was answering.
+                self.tell_profile();
                 let gone = |m: &mut OnlineMatch| m.over.is_none() && playing != Some(m.id);
                 if self.current.take_if(gone).is_some() {
                     self.events.push_back(Event::MatchLost);
@@ -362,7 +457,12 @@ impl Net {
                 self.requests = requests;
             }
             S::FriendRequested { name } => self.events.push_back(Event::FriendRequested { name }),
-            S::Searching { minutes } => self.searching = Some(minutes),
+            S::Searching { minutes } => {
+                if self.searching != Some(minutes) {
+                    self.searching_since = Instant::now();
+                }
+                self.searching = Some(minutes);
+            }
             S::SearchStopped => self.searching = None,
             S::InviteSent { friend, minutes, side } => {
                 self.sent_invite = Some(SentInvite { friend, minutes, side });
@@ -379,9 +479,8 @@ impl Net {
             S::MatchStarted { state } => {
                 self.searching = None;
                 self.sent_invite = None;
-                let resumed = self.playing(state.id).is_some();
-                self.current = Some(OnlineMatch::new(state));
-                if !resumed {
+                let resumed = self.resuming.take() == Some(state.id);
+                if !self.replace_match(state, resumed) {
                     self.events.push_back(Event::MatchStarted);
                 }
             }
@@ -393,6 +492,9 @@ impl Net {
                 {
                     current.clocks = clocks;
                     current.clocks_at = Instant::now();
+                    current.resumed = false;
+                    // The side to move now is not the one that has moved.
+                    current.may_offer |= current.game.board().side_to_move() != current.you;
                     current.draw_offer = None;
                     current.draw_declined = false;
                 } else {
@@ -403,12 +505,13 @@ impl Net {
             }
             S::Resync { state } => {
                 if self.playing(state.id).is_some() {
-                    self.current = Some(OnlineMatch::new(state));
+                    self.replace_match(state, true);
                 }
             }
             S::DrawOffered { id, by } => {
                 if let Some(current) = self.playing(id) {
                     current.draw_offer = Some(by.into());
+                    current.may_offer &= current.draw_offer != Some(current.you);
                     current.draw_declined = false;
                 }
             }
@@ -421,11 +524,15 @@ impl Net {
             S::RivalConnection { id, connected } => {
                 if let Some(current) = self.playing(id) {
                     current.rival_connected = connected;
+                    current.rival_lost_at = (!connected).then(Instant::now);
                 }
             }
             S::MatchOver { over } => {
                 if let Some(current) = self.playing(over.id) {
                     current.finish(over);
+                    // Any message tells the server that the result has arrived.
+                    // Otherwise it would send it again to the next connection.
+                    self.send(ClientMessage::Ping);
                 }
             }
             S::RematchOffered { id } => {

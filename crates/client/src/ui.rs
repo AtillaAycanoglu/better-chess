@@ -48,6 +48,8 @@ pub struct Ui {
     /// Design units to window units.
     scale: f32,
     pointer: bool,
+    /// Where the mouse really is while [`Ui::cover`] hides it.
+    covered: Option<(Vec2, bool)>,
     toast: Option<(String, f32)>,
     /// Sounds asked for and the seconds until each. `Audio` takes them.
     pub sounds: Vec<(Sound, f32)>,
@@ -75,6 +77,7 @@ impl Ui {
             down: false,
             scale: 1.0,
             pointer: false,
+            covered: None,
             toast: None,
             sounds: Vec::new(),
         }
@@ -140,7 +143,10 @@ impl Ui {
 
     /// Shows a short message at the bottom of the window.
     pub fn toast(&mut self, message: impl Into<String>) {
-        self.toast = Some((message.into(), 2.2));
+        let message = message.into();
+        // Longer sentences take longer to read.
+        let time = (0.07 * message.chars().count() as f32).max(2.2);
+        self.toast = Some((message, time));
     }
 
     fn font(&self, weight: Weight) -> &Font {
@@ -222,6 +228,41 @@ impl Ui {
         self.text(text, x, cy + CAP_HEIGHT * size / 2.0, size, weight, color, align);
     }
 
+    /// Makes a name of any length fit into `room`: a little smaller first,
+    /// then cut short.
+    pub fn fit(&self, text: &str, size: f32, weight: Weight, room: f32) -> (String, f32) {
+        let width = self.text_width(text, size, weight);
+        if width <= room {
+            return (text.to_owned(), size);
+        }
+        let size = size * (room / width).max(0.62);
+        if self.text_width(text, size, weight) <= room + 1.0 {
+            return (text.to_owned(), size);
+        }
+        let mut short = text.to_owned();
+        while !short.is_empty() && self.text_width(&(short.clone() + "..."), size, weight) > room {
+            short.pop();
+        }
+        (short.trim_end().to_owned() + "...", size)
+    }
+
+    /// Hides the mouse from everything drawn until [`Ui::uncover`], when it
+    /// is over `area`. For a panel that is drawn later, on top.
+    pub fn cover(&mut self, area: Rect) {
+        if self.hover(area) {
+            self.covered = Some((self.mouse, self.pressed));
+            self.mouse = Vec2::splat(-1e4);
+            self.pressed = false;
+        }
+    }
+
+    pub fn uncover(&mut self) {
+        if let Some((mouse, pressed)) = self.covered.take() {
+            self.mouse = mouse;
+            self.pressed = pressed;
+        }
+    }
+
     /// Runs `draw` with an extra transform.
     pub fn with_matrix(&self, matrix: Mat4, draw: impl FnOnce()) {
         // SAFETY: the client draws from one thread, and the reference is not
@@ -258,6 +299,14 @@ impl Ui {
         let c = area.center();
         self.text_mid(label, c.x, c.y, size, Weight::BlackItalic, theme::ON_RED, Align::Center);
         self.click(area)
+    }
+
+    /// Stands where a main button would be when there is nothing to click.
+    pub fn idle_button(&self, area: Rect, label: &str, size: f32) {
+        self.fill(area, theme::PANEL);
+        let (label, size) = self.fit(label, size, Weight::BlackItalic, area.w - 60.0);
+        let c = area.center();
+        self.text_mid(&label, c.x, c.y, size, Weight::BlackItalic, theme::FAINT, Align::Center);
     }
 
     /// A dark button with a border. Returns whether it was clicked.

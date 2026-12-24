@@ -5,7 +5,7 @@
 #
 #   tools/screenshot.sh <screen> <output prefix> [step ...]
 #
-# Screens: home computer collection settings match victory defeat draw
+# Screens: home computer friend online collection settings match victory defeat draw
 # Steps:   move X Y | click X Y | wait SECONDS | snap NAME
 #          X and Y are design coordinates (1280x720, visible from y 36)
 #

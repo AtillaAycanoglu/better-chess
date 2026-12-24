@@ -1,20 +1,29 @@
 pub mod collection;
 pub mod computer;
+pub mod friend;
 pub mod home;
 pub mod match_screen;
+pub mod online;
 pub mod result;
 pub mod settings;
 
 use crate::history::Rival;
+use crate::theme;
 use chess_ai::Level;
-use chess_core::Color;
+use chess_core::{Color, PieceKind};
+use protocol::{Presence, SideWish};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Home,
     Computer,
+    Friend,
+    Online,
     Collection,
+    /// A new match against the computer.
     Match,
+    /// The match that is running on the server.
+    OnlineMatch,
     Settings,
 }
 
@@ -40,6 +49,21 @@ impl Default for MatchSetup {
     }
 }
 
+/// What the player last picked for matches against people.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnlineSetup {
+    /// One of `protocol::TIMES`.
+    pub minutes: u32,
+    /// The side in matches with friends.
+    pub side: SideWish,
+}
+
+impl Default for OnlineSetup {
+    fn default() -> Self {
+        OnlineSetup { minutes: 10, side: SideWish::Random }
+    }
+}
+
 pub fn level_name(level: Level) -> &'static str {
     match level {
         Level::Pawn => "PAWN",
@@ -58,6 +82,28 @@ pub fn rival_name(rival: &Rival) -> String {
             name[..1].to_owned() + &name[1..].to_lowercase()
         }
         Rival::Friend(name) | Rival::Online { name, .. } => name.clone(),
+    }
+}
+
+/// The piece a player shows as a picture.
+pub fn avatar(profile: &protocol::Profile) -> PieceKind {
+    let picked = profile.looks.iter().find(|(kind, _)| kind == "avatar");
+    match picked.map(|(_, id)| id.as_str()) {
+        Some("knight") => PieceKind::Knight,
+        Some("bishop") => PieceKind::Bishop,
+        Some("rook") => PieceKind::Rook,
+        Some("queen") => PieceKind::Queen,
+        Some("king") => PieceKind::King,
+        _ => PieceKind::Pawn,
+    }
+}
+
+/// How a friend's presence reads, and its colour.
+pub fn presence_text(presence: Presence) -> (&'static str, macroquad::color::Color) {
+    match presence {
+        Presence::Online => ("Online", theme::GREEN),
+        Presence::InMatch => ("In a match", theme::ICE),
+        Presence::Offline => ("Offline", theme::AWAY),
     }
 }
 

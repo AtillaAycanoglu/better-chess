@@ -62,6 +62,37 @@ pub fn rays(cx: f32, cy: f32, length: f32, count: usize, width: f32) -> String {
     out
 }
 
+/// Small triangles strewn around the line from `from` to `to`, as SVG. The
+/// same `seed` always gives the same picture.
+pub fn chips(seed: u64, count: usize, from: Vec2, to: Vec2, spread: f32) -> String {
+    let rng = macroquad::rand::RandGenerator::new();
+    rng.srand(seed);
+    let mut out = String::new();
+    for _ in 0..count {
+        // Near enough to a normal distribution, so most stay near the line.
+        let away: f32 = (0..4).map(|_| rng.gen_range(-0.5, 0.5)).sum::<f32>() * spread;
+        let center = from.lerp(to, rng.gen_range(0.0, 1.0)) + vec2(away, 0.0);
+        let (angle, radius) = (rng.gen_range(0.0, std::f32::consts::TAU), rng.gen_range(4.0, 17.0));
+        let corner = |turn: f32, k: f32| center + Vec2::from_angle(angle + turn) * radius * k;
+        let [a, b, c] = [corner(0.0, 1.5), corner(2.2, 0.6), corner(3.9, 0.8)];
+        let fill = ["#F4F2FF", "#F4F2FF", "#6FD8FF", "#FF3B57"][rng.gen_range(0, 4)];
+        let _ = write!(
+            out,
+            r#"<path d="M{:.0} {:.0}L{:.0} {:.0}L{:.0} {:.0}z" fill="{fill}"/>"#,
+            a.x, a.y, b.x, b.y, c.x, c.y
+        );
+    }
+    out
+}
+
+/// The dashed outline of a king who has not arrived yet, as SVG.
+pub fn missing_king(x: f32, y: f32, scale: f32, fill: &str, rim: &str) -> String {
+    let shapes = piece_shapes(PieceKind::King, fill);
+    format!(
+        r#"<g transform="translate({x} {y}) scale({scale})" fill="{fill}"><g stroke="{rim}" stroke-width="2.2" stroke-dasharray="4.5 2.6">{shapes}</g>{shapes}</g>"#
+    )
+}
+
 /// Turns SVG content into a texture. `view` is the viewBox; the texture covers
 /// `view.w` x `view.h` design units.
 pub fn render(view: Rect, content: &str) -> Texture2D {

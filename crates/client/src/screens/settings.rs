@@ -3,6 +3,7 @@
 use super::Screen;
 use crate::art::Art;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
+use crate::net::Net;
 use crate::settings::{EffectLevel, Profile, Settings, Skill, WINDOW_SIZES};
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
@@ -56,11 +57,17 @@ impl SettingsScreen {
     }
 
     /// Edits `profile`. The caller applies and saves the changes.
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, profile: &mut Profile) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        net: &Net,
+        profile: &mut Profile,
+    ) -> Option<Screen> {
         // First, because it covers everything around the board.
         self.preview.frame(ui, art, profile);
 
-        let next = nav::nav_bar(ui, Some(Tab::Settings));
+        let next = nav::nav_bar(ui, net, Some(Tab::Settings));
         let title = Weight::BlackItalic;
         ui.text_mid("SETTINGS", 40.0, 162.5, 72.0, title, theme::TEXT, Align::Left);
         note(ui, "Changes are saved right away.", 1240.0, 168.0, Align::Right);

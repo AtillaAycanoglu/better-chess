@@ -1,5 +1,6 @@
 //! The bar at the top of every screen except the match.
 
+use crate::net::Net;
 use crate::screens::Screen;
 use crate::theme;
 use crate::ui::{Align, Ui, Weight};
@@ -24,7 +25,7 @@ fn draw_sliders(ui: &Ui, centre: Vec2, color: Color) {
 }
 
 /// Draws the bar with `active` marked and returns the screen to open, if one was picked.
-pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
+pub fn nav_bar(ui: &mut Ui, _net: &Net, active: Option<Tab>) -> Option<Screen> {
     let (top, height) = (36.0, 72.0);
     let cy = top + height / 2.0;
     ui.fill(Rect::new(0.0, top, 1280.0, height), theme::BACKGROUND);

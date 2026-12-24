@@ -22,6 +22,7 @@
 - Mağazada yalnızca görünüm satılması, maçta üstünlük sağlayan bir şey olmaması.
 - Bakiyenin oyuncunun bilgisayarında değil sunucuda tutulması. Yoksa hileyle üretilebilir.
 - Ayrı üyelik olmaması, oyuncunun Steam hesabından tanınması.
+- Steam bağlanana kadar arkadaşların sekiz harflik kodla eklenmesi.
 - Seviye adları (Pawn, Knight, Rook, Queen, King) ve süre seçenekleri.
 - Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
 

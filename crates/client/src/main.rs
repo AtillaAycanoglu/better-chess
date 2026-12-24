@@ -7,6 +7,7 @@ mod effects;
 mod history;
 mod nav;
 mod net;
+mod notices;
 mod screens;
 mod settings;
 mod theme;
@@ -17,9 +18,13 @@ use art::Art;
 use audio::Audio;
 use history::{FinishedMatch, History};
 use macroquad::prelude::*;
+use net::{Event, Net, Status};
+use notices::Notices;
+use protocol::ClientMessage;
 use screens::{
-    collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    result::ResultScreen, settings::SettingsScreen, Screen,
+    collection::Collection, computer::Computer, friend::Friend, home::Home,
+    match_screen::MatchScreen, online::Online, result::ResultScreen, settings::SettingsScreen,
+    Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -43,6 +48,8 @@ fn window_conf() -> Conf {
 enum View {
     Home(Home),
     Computer(Computer),
+    Friend(Box<Friend>),
+    Online(Online),
     Collection(Collection),
     Settings(Box<SettingsScreen>),
     /// The match and, once it is over, what goes to the result screen.
@@ -61,17 +68,33 @@ async fn main() {
     let mut saved = profile;
     let mut history = History::load();
     let mut view = first_view(&profile);
+    let mut net = Net::new(own_card());
+    let mut notices = Notices::default();
 
     loop {
         ui.begin_frame();
+        net.update();
+        while let Some(event) = net.next_event() {
+            react(&event, &mut ui, &net, &profile, &mut view);
+        }
+        if let Some(other) = leave_dead_match(&mut ui, &mut net, &view) {
+            view = other;
+        }
+        let show_search = !matches!(view, View::Online(_));
+        let show_notices = !matches!(view, View::Match(..));
+        if show_notices {
+            notices.cover(&mut ui, &net, show_search);
+        }
         let next = match &mut view {
-            View::Home(s) => s.frame(&mut ui, &art),
-            View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
-            View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
-            View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
-            View::Result(s, done) => s.frame(&mut ui, &art, done),
+            View::Home(s) => s.frame(&mut ui, &art, &net),
+            View::Computer(s) => s.frame(&mut ui, &art, &net, &mut profile.setup),
+            View::Friend(s) => s.frame(&mut ui, &art, &mut net, &mut profile.online),
+            View::Online(s) => s.frame(&mut ui, &art, &mut net, &mut profile.online),
+            View::Collection(s) => s.frame(&mut ui, &art, &net, &mut profile.loadout),
+            View::Settings(s) => s.frame(&mut ui, &art, &net, &mut profile),
+            View::Result(s, done) => s.frame(&mut ui, &art, &mut net, done),
             View::Match(s, finished) => {
-                if let Some(done) = s.frame(&mut ui, &art) {
+                if let Some(done) = s.frame(&mut ui, &art, &mut net) {
                     // Saved at once, in case the game is closed during the ending.
                     if let Err(error) = history.add(done.record.clone()) {
                         eprintln!("could not save the match: {error}");
@@ -81,17 +104,40 @@ async fn main() {
                 }
                 if s.is_done() {
                     if let Some(done) = finished.take() {
-                        view = View::Result(ResultScreen::new(), done);
+                        let online = net.current.as_ref().filter(|m| m.over.is_some());
+                        let screen = online.map_or_else(ResultScreen::new, ResultScreen::online);
+                        view = View::Result(screen, done);
                     }
                 }
                 None
             }
         };
+        if show_notices {
+            notices.draw(&mut ui, &mut net, show_search);
+        }
+        if next.is_some() {
+            net.leave_match();
+        }
         match next {
             Some(Screen::Home) => view = View::Home(Home::new()),
             Some(Screen::Computer) => view = View::Computer(Computer::new()),
             Some(Screen::Collection) => view = View::Collection(Collection::new()),
+            Some(Screen::Friend) => view = View::Friend(Box::new(Friend::new())),
+            Some(Screen::Online) => view = View::Online(Online::new()),
+            Some(Screen::OnlineMatch) => {
+                if let Some(current) = &net.current {
+                    let screen = MatchScreen::online(&profile, &net, current);
+                    view = View::Match(Box::new(screen), None);
+                }
+            }
             Some(Screen::Match) => {
+                // Nobody should find you in the middle of this match.
+                if net.searching.is_some() {
+                    net.send(ClientMessage::StopSearch);
+                }
+                if net.sent_invite.is_some() {
+                    net.send(ClientMessage::CancelInvite);
+                }
                 view = View::Match(Box::new(MatchScreen::new(&profile)), None);
             }
             Some(Screen::Settings) => {
@@ -123,8 +169,62 @@ async fn main() {
     }
 }
 
+/// How others see you. Players cannot pick a name yet, so the server gives
+/// them one. Debug builds take it from `BC_NAME`.
+fn own_card() -> protocol::Profile {
+    #[allow(unused_mut)]
+    let mut card = protocol::Profile::default();
+    #[cfg(debug_assertions)]
+    if let Ok(name) = std::env::var("BC_NAME") {
+        card.name = name;
+    }
+    card
+}
+
+/// Shows what the server reported, and opens a match that has begun.
+fn react(event: &Event, ui: &mut Ui, net: &Net, profile: &Profile, view: &mut View) {
+    if let Some(text) = notices::event_text(net, event) {
+        ui.toast(text);
+    }
+    match (event, &mut *view, &net.current) {
+        (Event::FriendRequested { .. }, View::Friend(screen), _) => screen.code_accepted(),
+        (Event::MatchLost, View::Match(..) | View::Online(_), _) => *view = View::Home(Home::new()),
+        (Event::MatchStarted, _, Some(current)) => {
+            // Strangers are introduced first, unless they just had a match.
+            let known = !current.rated || matches!(view, View::Result(..));
+            *view = if known || !current.game.moves().is_empty() {
+                let screen = MatchScreen::online(profile, net, current);
+                View::Match(Box::new(screen), None)
+            } else {
+                View::Online(Online::found(ui, current))
+            };
+        }
+        _ => {}
+    }
+}
+
+/// Where to go when the running match cannot go on: it was called off, or the
+/// server does not want this client any more.
+fn leave_dead_match(ui: &mut Ui, net: &mut Net, view: &View) -> Option<View> {
+    let current = net.current.as_ref()?;
+    let rated = current.rated;
+    if current.called_off() {
+        ui.toast("The match was called off. It does not count.");
+        net.leave_match();
+    } else if current.over.is_none() && matches!(net.status, Status::Refused(_)) {
+        net.current = None;
+    } else {
+        return None;
+    }
+    match view {
+        View::Match(..) | View::Online(_) if rated => Some(View::Online(Online::new())),
+        View::Match(..) => Some(View::Friend(Box::new(Friend::new()))),
+        _ => None,
+    }
+}
+
 /// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
+/// `computer`, `friend`, `online`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
 fn first_view(profile: &Profile) -> View {
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
@@ -144,6 +244,8 @@ fn first_view(profile: &Profile) -> View {
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
             "computer" => return View::Computer(Computer::new()),
+            "friend" => return View::Friend(Box::new(Friend::new())),
+            "online" => return View::Online(Online::new()),
             "collection" => return View::Collection(Collection::new()),
             "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
             "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),

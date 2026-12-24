@@ -2,6 +2,7 @@
 
 use super::Screen;
 use crate::art::{self, Art};
+use crate::net::Net;
 use crate::theme::{self, EffectStyle, Loadout, Skin, BOARDS, PIECE_SETS};
 use crate::ui::{Align, Ui, Weight};
 use crate::{nav, nav::Tab};
@@ -53,9 +54,15 @@ impl Collection {
     }
 
     /// Edits `loadout` when the player equips something.
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, loadout: &mut Loadout) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        net: &Net,
+        loadout: &mut Loadout,
+    ) -> Option<Screen> {
         self.time += get_frame_time().min(1.0 / 30.0);
-        let next = nav::nav_bar(ui, Some(Tab::Collection));
+        let next = nav::nav_bar(ui, net, Some(Tab::Collection));
         let title = Weight::BlackItalic;
         ui.text_mid("COLLECTION", 40.0, 168.0, 76.0, title, theme::TEXT, Align::Left);
 
