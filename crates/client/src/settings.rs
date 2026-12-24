@@ -180,12 +180,12 @@ impl Profile {
 
     /// The saved profile, or the defaults on the first run.
     pub fn load() -> Profile {
-        let text = file().and_then(|path| fs::read(path).ok()).unwrap_or_default();
+        let text = file("settings.txt").and_then(|path| fs::read(path).ok()).unwrap_or_default();
         Profile::parse(&String::from_utf8_lossy(&text))
     }
 
     pub fn save(self) -> io::Result<()> {
-        let path = file().ok_or(io::ErrorKind::NotFound)?;
+        let path = file("settings.txt").ok_or(io::ErrorKind::NotFound)?;
         self.save_to(&path)
     }
 
@@ -200,8 +200,8 @@ impl Profile {
     }
 }
 
-/// Where the profile is kept on this system.
-fn file() -> Option<PathBuf> {
+/// Where the file called `name` is kept on this system.
+pub fn file(name: &str) -> Option<PathBuf> {
     let folder = |name: &str| env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     let base = if cfg!(windows) {
         folder("APPDATA")?
@@ -210,7 +210,7 @@ fn file() -> Option<PathBuf> {
     } else {
         folder("XDG_CONFIG_HOME").or_else(|| Some(folder("HOME")?.join(".config")))?
     };
-    Some(base.join("Better Chess").join("settings.txt"))
+    Some(base.join("Better Chess").join(name))
 }
 
 #[cfg(test)]
