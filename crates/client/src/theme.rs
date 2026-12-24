@@ -17,6 +17,7 @@ pub fn fade(color: Color, a: f32) -> Color {
 }
 
 pub const BACKGROUND: Color = hex(0x0D0B1A);
+pub const WINDOW_BAR: Color = hex(0x080612);
 pub const SIDEBAR: Color = hex(0x110E20);
 pub const PANEL: Color = hex(0x17142B);
 pub const PANEL_BORDER: Color = hex(0x3A3558);

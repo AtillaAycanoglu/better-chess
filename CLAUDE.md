@@ -30,6 +30,7 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `window.rs`: pencere şeridi, sürükleme, boyut. Boyut için `window::set_size` kullan
   - `ui.rs`: yazı, düğme, fare. `art.rs`: SVG'den taş ve resim üretir
   - `theme.rs`: bütün renkler, taş takımları ve tahtalar. `effects.rs`: hamle efektleri
 
@@ -37,8 +38,8 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 
 - Oyundaki bütün metinler İngilizce. Oyunun sahibiyle yazışma ve bu belgeler Türkçe.
 - Tam ekran yok, her şey tek pencerede.
-- Koordinatlar 1280x720 tasarıma göredir. Üstteki 36 birim pencere çubuğudur ve onu işletim sistemi
-  çizer, bu yüzden görünen alan y 36 ile 720 arasıdır.
+- Koordinatlar 1280x720 tasarıma göredir. Üstteki 36 birim pencere şeridinin
+  yeridir, ekranlar y 36'dan başlar. Şeridi Windows'ta `window.rs`, diğer sistemlerde işletim sistemi çizer.
 - Düz renkler ve keskin köşeler: gradyan, parlama ve bulanıklık yok.
 - Oyun satılacağı için GPL lisanslı kod veya kütüphane ekleme (örneğin `shakmaty`, Stockfish).
 - Çalışmayan bir şeyi çalışıyormuş gibi gösterme: olmayan arkadaş, bakiye ya da ödül çizme.
