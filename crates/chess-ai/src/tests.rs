@@ -1,0 +1,220 @@
+use super::*;
+use chess_core::{Color, Outcome};
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+static GO: AtomicBool = AtomicBool::new(false);
+
+fn game(fen: &str) -> Game {
+    Game::from_board(Board::from_fen(fen).unwrap())
+}
+
+/// Like `choose_move`, but limited by nodes, so slow machines play the same.
+fn quick(game: &Game, level: Level, seed: u64, nodes: u64) -> Option<Move> {
+    let limits =
+        Limits { time: Duration::from_secs(60), nodes, depth: level.style(game.board()).depth };
+    choose_within(game, level, seed, &GO, limits)
+}
+
+fn mv(text: &str) -> Move {
+    Move::parse_uci(text).unwrap()
+}
+
+const BACK_RANK: &str = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1";
+
+#[test]
+fn mates_in_one() {
+    for (fen, best) in [
+        (BACK_RANK, "a1a8"),
+        ("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", "h5f7"),
+    ] {
+        assert_eq!(choose_move(&game(fen), Level::King, 1, &GO), Some(mv(best)), "{fen}");
+    }
+    let found =
+        (0..100).filter(|&s| quick(&game(BACK_RANK), Level::Pawn, s, 10_000) == Some(mv("a1a8")));
+    assert!((75..100).contains(&found.count()));
+}
+
+#[test]
+fn mates_in_two() {
+    for fen in [
+        "kbK5/pp6/1P6/8/8/8/8/R7 w - - 0 1",
+        "7k/8/8/8/8/8/R7/1R4K1 w - - 0 1",
+        "r1bq2r1/b4pk1/p1pp1p2/1p2pP2/1P2P1PB/3P4/1PPQ2P1/R3K2R w - - 0 1",
+    ] {
+        let mut game = game(fen);
+        for _ in 0..3 {
+            let mv = quick(&game, Level::King, 1, 400_000).unwrap();
+            assert!(game.play(mv));
+        }
+        assert_eq!(game.outcome(), Some(Outcome::Checkmate { winner: Color::White }), "{fen}");
+    }
+}
+
+#[test]
+fn takes_a_hanging_queen() {
+    let game = game("rnb1kbnr/pppp1ppp/8/4p1q1/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq - 1 3");
+    for level in [Level::Rook, Level::Queen, Level::King] {
+        assert_eq!(quick(&game, level, 3, 50_000), Some(mv("c1g5")), "{level:?}");
+    }
+    // The easiest level overlooks it now and then.
+    let taken = (0..100).filter(|&s| quick(&game, Level::Pawn, s, 50_000) == Some(mv("c1g5")));
+    assert!((55..95).contains(&taken.count()));
+}
+
+#[test]
+fn avoids_stalemate_when_winning() {
+    // Queen to c7 would be stalemate.
+    let mut game = game("k7/8/1K6/8/8/8/2Q5/8 w - - 0 1");
+    assert!(game.play(quick(&game, Level::King, 1, 50_000).unwrap()));
+    assert_eq!(game.outcome().and_then(Outcome::winner), Some(Color::White));
+}
+
+#[test]
+fn wins_basic_endgames() {
+    for fen in ["8/8/8/3k4/8/8/8/R3K3 w - - 0 1", "8/8/8/3k4/8/8/8/Q3K3 w - - 0 1"] {
+        for level in [Level::Rook, Level::King] {
+            let result = play_from(game(fen), [level, level], 5, 30_000, 120);
+            assert_eq!(
+                result.outcome().and_then(Outcome::winner),
+                Some(Color::White),
+                "{fen} {level:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn saves_itself_with_perpetual_check() {
+    // Down a rook and facing mate, but the queen checks for ever on e8 and h5.
+    let game = game("6k1/6p1/8/7Q/8/1q6/r7/7K w - - 0 1");
+    assert_eq!(quick(&game, Level::King, 1, 300_000), Some(mv("h5e8")));
+}
+
+#[test]
+fn no_move_once_the_game_is_over() {
+    let mut game = Game::new();
+    game.resign(Color::White);
+    assert_eq!(choose_move(&game, Level::King, 1, &GO), None);
+    assert!(!accepts_draw(&game, Level::King));
+}
+
+#[test]
+fn stops_when_told() {
+    let game = Game::new();
+    let stop = AtomicBool::new(true);
+    let mv = choose_move(&game, Level::King, 1, &stop).unwrap();
+    assert!(game.board().is_legal(mv));
+
+    stop.store(false, Ordering::Relaxed);
+    std::thread::scope(|s| {
+        let start = Instant::now();
+        let thinking = s.spawn(|| choose_move(&game, Level::King, 1, &stop));
+        std::thread::sleep(Duration::from_millis(100));
+        stop.store(true, Ordering::Relaxed);
+        assert!(game.board().is_legal(thinking.join().unwrap().unwrap()));
+        assert!(start.elapsed() < Duration::from_secs(1));
+    });
+}
+
+#[test]
+fn same_seed_same_move() {
+    let game = Game::new();
+    let pick = |seed| quick(&game, Level::Pawn, seed, 10_000);
+    assert_eq!(pick(7), pick(7));
+    assert!((0..20).any(|seed| pick(seed) != pick(7)));
+}
+
+#[test]
+fn draw_offers() {
+    let accepts = |fen: &str| accepts_draw(&game(fen), Level::King);
+    assert!(!accepts_draw(&Game::new(), Level::King));
+    // White offers; the computer is Black.
+    assert!(accepts("8/5k2/4p1p1/8/8/4P1P1/5K2/8 w - - 0 45"), "equal endgame");
+    assert!(accepts("3qk3/5ppp/8/8/8/8/5PPP/3QK2R w - - 0 30"), "a rook down");
+    assert!(!accepts("3qk2r/5ppp/8/8/8/8/5PPP/3QK3 w - - 0 30"), "a rook up");
+    // Here Black offers, although the computer is about to lose its queen.
+    assert!(accepts("3q2k1/5ppp/8/8/8/3Q4/5PPP/6K1 b - - 0 30"), "a queen attacked");
+}
+
+/// Plays `[white, black]` for at most `max_moves` half-moves.
+fn play_from(mut game: Game, players: [Level; 2], seed: u64, nodes: u64, max_moves: u32) -> Game {
+    for i in 0..max_moves {
+        let level = players[game.board().side_to_move().index()];
+        let Some(mv) = quick(&game, level, seed + i as u64, nodes) else { break };
+        assert!(game.play(mv), "{level:?} played {mv} in {}", game.board().to_fen());
+    }
+    game
+}
+
+/// Points of `strong` out of `games`, with unfinished games judged on material.
+fn duel(strong: Level, weak: Level, games: u64, nodes: u64) -> f32 {
+    let play = |i: u64| {
+        let ours = if i.is_multiple_of(2) { Color::White } else { Color::Black };
+        let players = if i.is_multiple_of(2) { [strong, weak] } else { [weak, strong] };
+        let game = play_from(Game::new(), players, i * 1000, nodes, 200);
+        let winner = match game.outcome() {
+            Some(outcome) => outcome.winner(),
+            None => {
+                let score = eval::evaluate(game.board());
+                let ahead = game.board().side_to_move();
+                (score.abs() > 300).then_some(if score > 0 { ahead } else { ahead.other() })
+            }
+        };
+        winner.map_or(0.5, |w| if w == ours { 1.0 } else { 0.0 })
+    };
+    std::thread::scope(|s| {
+        let halves =
+            [0, 1].map(|half| s.spawn(move || (half..games).step_by(2).map(play).sum::<f32>()));
+        halves.into_iter().map(|h| h.join().unwrap()).sum()
+    })
+}
+
+#[test]
+fn higher_levels_win() {
+    assert!(duel(Level::Knight, Level::Pawn, 10, 20_000) >= 6.0);
+    assert!(duel(Level::Rook, Level::Knight, 6, 20_000) >= 4.0);
+}
+
+/// Every level against itself; `play_from` checks that all moves are legal.
+#[test]
+fn self_play_is_legal() {
+    for level in Level::ALL {
+        play_from(Game::new(), [level; 2], 11, 3_000, 160);
+    }
+}
+
+/// `cargo test --release -p chess-ai -- --ignored --nocapture --test-threads 1`
+#[test]
+#[ignore = "prints strength and speed"]
+fn report() {
+    for fen in [
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 9",
+        "8/2p2k2/1p1p1pp1/p2P3p/P1P2P1P/1P1K2P1/8/8 w - - 0 40",
+    ] {
+        let game = game(fen);
+        for level in Level::ALL {
+            let start = Instant::now();
+            choose_move(&game, level, 1, &GO);
+            println!("{level:?}: {:?}", start.elapsed());
+        }
+        let limits =
+            Limits { time: Level::King.style(game.board()).think, nodes: u64::MAX, depth: 64 };
+        let root = |mv| RootMove { mv, score: 0, fixed: false, noise: 0 };
+        let mut moves: Vec<_> = game.board().legal_moves().into_iter().map(root).collect();
+        let mut search = Search::new(game.positions(), limits, &GO);
+        let start = Instant::now();
+        search.run(game.board(), &mut moves, 0);
+        let speed = search.nodes as f64 / start.elapsed().as_secs_f64() / 1000.0;
+        println!("depth {}, {speed:.0} kn/s, {} {}", search.depth, moves[0].mv, moves[0].score);
+    }
+    for (pair, games, nodes) in
+        [([1, 0], 40, 60_000), ([2, 1], 20, 60_000), ([3, 2], 10, 60_000), ([4, 3], 6, 300_000)]
+    {
+        let start = Instant::now();
+        let [strong, weak] = pair.map(|i| Level::ALL[i]);
+        let points = duel(strong, weak, games, nodes);
+        println!("{strong:?} - {weak:?}: {points} / {games} ({:?})", start.elapsed());
+    }
+}

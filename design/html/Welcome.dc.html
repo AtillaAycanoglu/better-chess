@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,500;0,600;0,700;0,800;0,900;1,900&display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+button{font-family:inherit;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+.opt:has(input:checked){outline:3px solid #6FD8FF;background:#16325A !important}
+a.nav:hover,a.lk:hover{color:#6FD8FF}
+.cta:hover{filter:brightness(1.12)}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: 'Saira Condensed', sans-serif; background: #0D0B1A; color: #F4F2FF">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 36px; background: #080612; color: #B4AECF; display: flex; justify-content: flex-end">
+<button aria-label="Minimize" style="width: 46px; height: 36px; border: 0; background: transparent; color: #B4AECF; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" aria-hidden="true"><path d="M1 7h12" stroke="currentColor" stroke-width="2"/></svg></button><button aria-label="Close" style="width: 46px; height: 36px; border: 0; background: transparent; color: #B4AECF; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2"/></svg></button></div><div style="position: absolute; left: 40px; top: 36px; width: 1200px; height: 684px; box-sizing: border-box; padding: 34px 0 36px; display: flex; flex-direction: column; justify-content: space-between">
+<div><p style="margin: 0; font-size: 21px; font-weight: 600; color: #C9C4E0">Welcome, [STEAM NAME]</p><h1 style="margin: 0; font-size: 68px; font-weight: 900; font-style: italic; line-height: 1.05">HOW WELL DO YOU PLAY?</h1></div>
+<div style="display: flex; gap: 24px"><label class="opt" style="width: 384px; height: 372px; background: #17142B; cursor: pointer; display: flex; flex-direction: column"><svg width="384" height="248" viewBox="0 0 384 248" aria-hidden="true"><rect width="384" height="248" fill="#5E1030"/><path d="M250 0H384V248H190z" fill="#F4F2FF" opacity=".07"/><g transform="translate(42 2) scale(3 3)"><g fill="#FF3B57" transform="translate(-1.8 -1)"><circle cx="50" cy="35" r="14"/><path d="M42 48h16l7 28H35z"/><rect x="26" y="76" width="48" height="11" rx="2"/></g><g fill="#14060F"><circle cx="50" cy="35" r="14"/><path d="M42 48h16l7 28H35z"/><rect x="26" y="76" width="48" height="11" rx="2"/></g></g></svg>
+<span style="flex: 1; display: flex; align-items: center; gap: 16px; padding: 0 22px"><input type="radio" name="level"  style="width: 24px; height: 24px; margin: 0; accent-color: #6FD8FF"><span style="display: flex; flex-direction: column"><span style="font-size: 29px; font-weight: 800; line-height: 1.15">I'M NEW</span><span style="font-size: 18px; font-weight: 500; color: #C9C4E0">Learn the pieces as you play</span></span></span></label><label class="opt" style="width: 384px; height: 372px; background: #17142B; cursor: pointer; display: flex; flex-direction: column"><svg width="384" height="248" viewBox="0 0 384 248" aria-hidden="true"><rect width="384" height="248" fill="#123A6B"/><path d="M250 0H384V248H190z" fill="#F4F2FF" opacity=".07"/><g transform="translate(42 2) scale(3 3)"><g fill="#6FD8FF" transform="translate(-1.8 -1)"><path d="M34 76c0-17 14-20 15-31l-14 8-10-9 14-21 3-10 9 8c20 4 25 27 19 55z"/><circle cx="46" cy="32" r="3" fill="#123A6B"/><rect x="26" y="76" width="48" height="11" rx="2"/></g><g fill="#F4F2FF"><path d="M34 76c0-17 14-20 15-31l-14 8-10-9 14-21 3-10 9 8c20 4 25 27 19 55z"/><circle cx="46" cy="32" r="3" fill="#123A6B"/><rect x="26" y="76" width="48" height="11" rx="2"/></g></g></svg>
+<span style="flex: 1; display: flex; align-items: center; gap: 16px; padding: 0 22px"><input type="radio" name="level" defaultChecked="{{ true }}" style="width: 24px; height: 24px; margin: 0; accent-color: #6FD8FF"><span style="display: flex; flex-direction: column"><span style="font-size: 29px; font-weight: 800; line-height: 1.15">I KNOW THE RULES</span><span style="font-size: 18px; font-weight: 500; color: #C9C4E0">Start against an easy rival</span></span></span></label><label class="opt" style="width: 384px; height: 372px; background: #17142B; cursor: pointer; display: flex; flex-direction: column"><svg width="384" height="248" viewBox="0 0 384 248" aria-hidden="true"><rect width="384" height="248" fill="#5E1030"/><path d="M250 0H384V248H190z" fill="#F4F2FF" opacity=".07"/><g transform="translate(42 2) scale(3 3)"><g fill="#FF3B57" transform="translate(-1.8 -1)"><path d="M22 28l15 18 13-28 13 28 15-18-11 48H33z"/><circle cx="22" cy="25" r="5"/><circle cx="50" cy="16" r="5"/><circle cx="78" cy="25" r="5"/><rect x="26" y="76" width="48" height="11" rx="2"/></g><g fill="#14060F"><path d="M22 28l15 18 13-28 13 28 15-18-11 48H33z"/><circle cx="22" cy="25" r="5"/><circle cx="50" cy="16" r="5"/><circle cx="78" cy="25" r="5"/><rect x="26" y="76" width="48" height="11" rx="2"/></g></g></svg>
+<span style="flex: 1; display: flex; align-items: center; gap: 16px; padding: 0 22px"><input type="radio" name="level"  style="width: 24px; height: 24px; margin: 0; accent-color: #6FD8FF"><span style="display: flex; flex-direction: column"><span style="font-size: 29px; font-weight: 800; line-height: 1.15">I PLAY OFTEN</span><span style="font-size: 18px; font-weight: 500; color: #C9C4E0">Start against a tough rival</span></span></span></label></div>
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 18px; font-weight: 500; color: #C9C4E0">You can change this later in Settings.</span><a class="cta" href="Home.dc.html" style="background: #FF3B57; color: #1A0209; font-weight: 900; font-style: italic; text-decoration: none; display: flex; align-items: center; justify-content: center; border: 0; width: 300px; height: 76px; font-size: 40px">CONTINUE</a></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

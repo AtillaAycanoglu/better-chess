@@ -1,0 +1,41 @@
+#!/bin/bash
+# Opens one screen of the debug build on a virtual display, clicks through it
+# and saves screenshots. For checking the client on a Linux machine without a
+# monitor. Needs: xvfb, xdotool, imagemagick, and `cargo build` first.
+#
+#   tools/screenshot.sh <screen> <output prefix> [step ...]
+#
+# Screens: home computer collection match victory defeat draw
+# Steps:   move X Y | click X Y | wait SECONDS | snap NAME
+#          X and Y are design coordinates (1280x720, visible from y 36)
+#
+# Example, plays 1. e4 and waits for the answer:
+#   tools/screenshot.sh match /tmp/shot click 393 555 click 393 399 wait 2
+set -e
+screen=$1 out=$2
+shift 2
+cd "$(dirname "$0")/.."
+export LIBGL_ALWAYS_SOFTWARE=1 BC_SCREEN=$screen
+xvfb-run -a -s "-screen 0 1280x684x24" bash -c '
+out=$1; shift
+target/debug/better-chess > "$out.log" 2>&1 & game=$!
+for _ in $(seq 40); do
+    xdotool search --name "Better Chess" windowmove 0 0 > /dev/null 2>&1 && break
+    sleep .1
+done
+sleep 1
+while [ $# -gt 0 ]; do
+    case $1 in
+        move) xdotool mousemove "$2" $(($3 - 36)); sleep .1; shift 3 ;;
+        click)
+            xdotool mousemove "$2" $(($3 - 36)); sleep .1
+            xdotool mousedown 1; sleep .1; xdotool mouseup 1; sleep .1
+            shift 3 ;;
+        wait) sleep "$2"; shift 2 ;;
+        snap) import -window root "$out-$2.png"; shift 2 ;;
+        *) echo "unknown step: $1" >&2; break ;;
+    esac
+done
+import -window root "$out.png"
+kill $game
+' _ "$out" "$@"

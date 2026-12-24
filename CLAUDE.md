@@ -1,0 +1,46 @@
+# Better Chess
+
+Steam için efektli, özgün 2D satranç oyunu. Rust ve macroquad. Şu an bilgisayara karşı
+baştan sona maç oynanabilen bir prototip var.
+
+Kod yazmadan önce oku:
+
+1. [docs/status.md](docs/status.md): ne çalışıyor, ne eksik, sırada ne var
+2. [docs/decisions.md](docs/decisions.md): neyi oyunun sahibi kararlaştırdı, ne yalnızca öneri
+3. [design/README.md](design/README.md): ekranların tasarımı, renkler, ölçüler, efektler
+
+## Komutlar
+
+```
+cargo run --release          # oyunu açar
+cargo test                   # bütün testler, birkaç saniye sürer
+cargo clippy --all-targets   # uyarı vermemeli
+cargo fmt                    # ayarlar rustfmt.toml içinde
+BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derlemesi)
+tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
+```
+
+`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `match`, `victory`, `defeat`, `draw`.
+
+## Kod yapısı
+
+- `crates/chess-core`: kurallar. `Board` tek bir konum, kopyalanır ve `apply` ile ilerler.
+  `Game` bütün maç: hamleler, gösterim (SAN), sonuç. Grafik ve ağ bilmez; ileride sunucu da kullanacak.
+- `crates/chess-ai`: bilgisayar rakibi. `choose_move` ayrı bir iş parçacığında çağrılır, `stop` ile durur.
+- `crates/client`: oyun penceresi.
+  - `main.rs`: pencere ve ekranlar arası geçiş
+  - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `ui.rs`: yazı, düğme, fare. `art.rs`: SVG'den taş ve resim üretir
+  - `theme.rs`: bütün renkler, taş takımları ve tahtalar. `effects.rs`: hamle efektleri
+
+## Uyulacak kurallar
+
+- Oyundaki bütün metinler İngilizce. Oyunun sahibiyle yazışma ve bu belgeler Türkçe.
+- Tam ekran yok, her şey tek pencerede.
+- Koordinatlar 1280x720 tasarıma göredir. Üstteki 36 birim pencere çubuğudur ve onu işletim sistemi
+  çizer, bu yüzden görünen alan y 36 ile 720 arasıdır.
+- Düz renkler ve keskin köşeler: gradyan, parlama ve bulanıklık yok.
+- Oyun satılacağı için GPL lisanslı kod veya kütüphane ekleme (örneğin `shakmaty`, Stockfish).
+- Çalışmayan bir şeyi çalışıyormuş gibi gösterme: olmayan arkadaş, bakiye ya da ödül çizme.
+- Kural değişirse perft testleri (`crates/chess-core/tests/perft.rs`) yine geçmeli.
+- Bir karar alınınca `docs/decisions.md`, bir iş bitince `docs/status.md` dosyasını da güncelle.

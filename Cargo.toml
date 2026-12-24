@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["crates/chess-core", "crates/chess-ai", "crates/client"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+chess-core = { path = "crates/chess-core" }
+chess-ai = { path = "crates/chess-ai" }
+
+# The AI and the rules must stay fast in debug builds too.
+[profile.dev.package.chess-core]
+opt-level = 3
+[profile.dev.package.chess-ai]
+opt-level = 3
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = true
