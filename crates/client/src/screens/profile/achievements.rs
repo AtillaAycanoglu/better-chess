@@ -7,7 +7,7 @@ use crate::theme;
 use crate::ui::{Align, Ui, Weight};
 use chess_core::PieceKind;
 use macroquad::prelude::*;
-use ranking::{Achievement, Avatar, Banner, Frame, Tint, Unlock};
+use ranking::{Achievement, Avatar, Banner, Frame, Identity, Tint, Unlock};
 
 const GAP: f32 = 12.0;
 const PICTURE: f32 = 50.0;
@@ -58,7 +58,7 @@ fn draw_card(ui: &Ui, art: &Art, player: &Player, a: Achievement, area: Rect, pa
 
     let prize = Prize::of(a);
     let picture = Rect::new(area.x + 16.0, area.center().y - PICTURE / 2.0, PICTURE, PICTURE);
-    draw_picture(ui, art, player, a, prize, picture);
+    draw_picture(ui, art, &player.identity, a, picture);
     if !earned {
         ui.fill(
             Rect::new(picture.x - 8.0, picture.y - 8.0, PICTURE + 16.0, PICTURE + 16.0),
@@ -111,18 +111,10 @@ fn in_two(text: &str, fits: impl Fn(&str) -> bool) -> (&str, &str) {
 }
 
 /// What it unlocks, or a piece that fits the name when that is only a title.
-fn draw_picture(
-    ui: &Ui,
-    art: &Art,
-    player: &Player,
-    achievement: Achievement,
-    prize: Option<Prize>,
-    area: Rect,
-) {
-    match prize {
+pub fn draw_picture(ui: &Ui, art: &Art, me: &Identity, achievement: Achievement, area: Rect) {
+    match Prize::of(achievement) {
         Some(Prize::Avatar(avatar)) => art.emblems.avatar(avatar, Tint::Gold, area),
         Some(Prize::Frame(frame)) => {
-            let me = &player.identity;
             let inner = Rect::new(area.x + 6.0, area.y + 6.0, area.w - 12.0, area.h - 12.0);
             art.emblems.avatar(me.avatar, me.tint, inner);
             art.emblems.frame(frame, inner);

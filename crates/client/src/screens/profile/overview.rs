@@ -131,7 +131,7 @@ fn draw_records(ui: &Ui, art: &Art, stats: &Stats, time: f32) {
     let white = theme::TEXT;
     let black = theme::hex(0x6F6796);
     section(
-        "BY COLOUR",
+        "BY COLOR",
         &[
             (PieceKind::King, white, "White".to_owned(), stats.as_white),
             (PieceKind::King, black, "Black".to_owned(), stats.as_black),

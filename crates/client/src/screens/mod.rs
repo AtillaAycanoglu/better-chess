@@ -4,6 +4,7 @@ pub mod home;
 pub mod match_screen;
 pub mod profile;
 pub mod result;
+mod rewards;
 pub mod settings;
 
 use crate::history::Rival;

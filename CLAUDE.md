@@ -20,17 +20,22 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `profile`, `match`, `victory`, `defeat`, `draw`.
+`BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi).
 
 ## Kod yapısı
 
 - `crates/chess-core`: kurallar. `Board` tek bir konum, kopyalanır ve `apply` ile ilerler.
   `Game` bütün maç: hamleler, gösterim (SAN), sonuç. Grafik ve ağ bilmez; ileride sunucu da kullanacak.
 - `crates/chess-ai`: bilgisayar rakibi. `choose_move` ayrı bir iş parçacığında çağrılır, `stop` ile durur.
+- `crates/ranking`: puan, kademe, sezon, istatistik, başarım ve oyuncu kimliği kuralları. Dosya, grafik ve ağ bilmez;
+  istemci ve sunucu aynı kuralları kullanır.
 - `crates/sounds`: bütün sesleri ve müziği hesaplar, WAV döndürür. Hazır ses dosyası yok.
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `player.rs`: oyuncunun kimliği ve maç kaydından çıkan rank, istatistik, başarımlar. `history.rs`: maç kaydı
+  - `emblems.rs`: avatar, çerçeve, afiş ve rank armaları. `text_input.rs`: yazı alanı
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
   - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar
   - `window.rs`: pencere şeridi, sürükleme, boyut. Boyut için `window::set_size` kullan

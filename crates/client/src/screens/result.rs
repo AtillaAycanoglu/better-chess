@@ -1,6 +1,6 @@
 //! The end of a match: victory, defeat or draw.
 
-use super::{color_name, rival_name, Screen};
+use super::{color_name, rewards, rival_name, Screen};
 use crate::art::{self, Art};
 use crate::history::FinishedMatch;
 use crate::player::News;
@@ -9,6 +9,7 @@ use crate::{nav, theme};
 use chess_core::{Board, Color as Side, Outcome, PieceKind};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
+use ranking::Identity;
 use std::f32::consts::TAU;
 
 /// Top of the big picture; its SVG coordinates start here.
@@ -95,14 +96,16 @@ impl ResultScreen {
     pub fn frame(
         &mut self,
         ui: &mut Ui,
-        _art: &Art,
+        art: &Art,
         done: &FinishedMatch,
-        _news: &News,
+        news: &News,
+        me: &Identity,
     ) -> Option<Screen> {
         let scene = self.scene.get_or_insert_with(|| Scene::new(done));
         // Building the scene makes one slow frame; do not skip the motion.
         self.time += get_frame_time().min(1.0 / 30.0);
-        scene.draw(ui, self.time);
+        scene.draw(ui, self.time, rewards::facts_width(news));
+        let profile = rewards::draw(ui, art, news, me, self.time);
 
         let picked = nav::nav_bar(ui, None);
         let button = |x: f32, w: f32| Rect::new(x, 628.0, w, 76.0);
@@ -115,7 +118,7 @@ impl ResultScreen {
         if ui.secondary_button(button(946.0, 294.0), "HOME", 26.0) {
             return Some(Screen::Home);
         }
-        picked
+        picked.or(profile.then_some(Screen::Profile))
     }
 }
 
@@ -191,7 +194,7 @@ impl Scene {
         }
     }
 
-    fn draw(&self, ui: &Ui, time: f32) {
+    fn draw(&self, ui: &Ui, time: f32, facts_width: f32) {
         let height = self.ending.hero_height();
         art::draw(&self.backdrop, Rect::new(0.0, HERO_TOP, 1280.0, height), WHITE);
         // The title is centred on `cy`; the sentences follow on one line or two.
@@ -229,7 +232,7 @@ impl Scene {
         } else {
             line(&format!("{how} {who}"), 496.0);
         }
-        self.draw_facts(ui);
+        self.draw_facts(ui, facts_width);
     }
 
     /// Your king tips over its right foot and bounces once.
@@ -259,9 +262,9 @@ impl Scene {
         ui.polygon(&slash.map(|(x, y)| vec2(x, HERO_TOP + y)), theme::TEXT);
     }
 
-    /// The row of numbers, spread over the content width, with a line before
+    /// The row of numbers, spread over `total`, with a line before
     /// the last one.
-    fn draw_facts(&self, ui: &Ui) {
+    fn draw_facts(&self, ui: &Ui, total: f32) {
         let width = |(number, label): &Fact| {
             ui.text_width(number, 52.0, Weight::BlackItalic).max(ui.text_width(
                 label,
@@ -270,7 +273,7 @@ impl Scene {
             ))
         };
         let used: f32 = self.facts.iter().map(width).sum::<f32>() + 2.0;
-        let gap = (1200.0 - used) / self.facts.len() as f32;
+        let gap = (total - used) / self.facts.len() as f32;
         let mut x = 40.0;
         for (i, fact) in self.facts.iter().enumerate() {
             let last = i + 1 == self.facts.len();

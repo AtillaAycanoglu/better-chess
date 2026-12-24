@@ -5,6 +5,8 @@ mod customize;
 mod overview;
 mod rank;
 
+pub(super) use achievements::draw_picture as achievement_picture;
+
 use super::Screen;
 use crate::art::Art;
 use crate::nav::{self, Tab};
@@ -139,10 +141,10 @@ impl ProfileScreen {
 }
 
 /// Thin lines and the empty part of bars.
-const LINE: Color = theme::hex(0x2A2545);
+pub(super) const LINE: Color = theme::hex(0x2A2545);
 
 /// `size`, or smaller when `text` would be wider than `width`.
-fn fit(ui: &Ui, text: &str, size: f32, weight: Weight, width: f32) -> f32 {
+pub(super) fn fit(ui: &Ui, text: &str, size: f32, weight: Weight, width: f32) -> f32 {
     let used = ui.text_width(text, size, weight);
     if used <= width {
         size
@@ -153,7 +155,7 @@ fn fit(ui: &Ui, text: &str, size: f32, weight: Weight, width: f32) -> f32 {
 
 /// Fills `area` with slanted ends, like the slash of the big pictures: `left`
 /// cuts into the top left corner and `right` into the bottom right one.
-fn slanted(ui: &Ui, area: Rect, left: f32, right: f32, color: Color) {
+pub(super) fn slanted(ui: &Ui, area: Rect, left: f32, right: f32, color: Color) {
     ui.polygon(
         &[
             vec2(area.x + left, area.y),
@@ -174,7 +176,7 @@ fn note(ui: &Ui, text: &str, x: f32, cy: f32, align: Align) {
 }
 
 /// From 0 to 1 while something grows, `delay` seconds after the page opened.
-fn grown(time: f32, delay: f32) -> f32 {
+pub(super) fn grown(time: f32, delay: f32) -> f32 {
     1.0 - (1.0 - ((time - delay) / 0.45).clamp(0.0, 1.0)).powi(3)
 }
 
@@ -204,7 +206,7 @@ fn tally_bar(ui: &Ui, area: Rect, tally: Tally, part: f32) {
 }
 
 /// `1,234` for 1234.
-fn thousands(n: i32) -> String {
+pub(super) fn thousands(n: i32) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut text = if n < 0 { "-".to_owned() } else { String::new() };
     for (i, digit) in digits.chars().enumerate() {

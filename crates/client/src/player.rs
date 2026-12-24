@@ -44,6 +44,8 @@ pub struct TrailPoint {
 pub struct News {
     /// The move on the ladder; only for matches against the computer.
     pub change: Option<Change>,
+    /// The first time in this tier, which unlocks its frame.
+    pub new_tier: Option<Tier>,
     pub earned: Vec<Achievement>,
 }
 
@@ -101,6 +103,7 @@ impl Player {
     pub fn add(&mut self, record: &MatchRecord) -> News {
         let Some(played) = played(record) else { return News::default() };
         self.enter_season(record.ended);
+        let best = self.best_tier;
         let change = match record.rival {
             Rival::Computer(level) => {
                 let change = self.standing.record(computer_rating(level), played.score);
@@ -114,7 +117,8 @@ impl Player {
             }
             Rival::Friend(_) | Rival::Online { .. } => None,
         };
-        News { change, earned: self.stats.add(&played) }
+        let new_tier = self.best_tier.filter(|_| self.best_tier > best);
+        News { change, new_tier, earned: self.stats.add(&played) }
     }
 
     fn enter_season(&mut self, time: u64) {

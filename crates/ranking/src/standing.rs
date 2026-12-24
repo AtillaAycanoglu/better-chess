@@ -9,6 +9,10 @@ const SEASON_PULL: f64 = 0.25;
 /// A new season makes ratings at least this unsure, so placement matters.
 const SEASON_DEVIATION: f64 = 130.0;
 
+/// A placed player's rating is taken to be at least this sure, so one match
+/// after the placement does not cost several ranks.
+const PLACED_DEVIATION: f64 = 100.0;
+
 /// Not a type to create: the numbers above for texts that explain the rules.
 pub struct Rules;
 
@@ -98,6 +102,7 @@ impl Standing {
         self.rating = self.rating.after(rival, score);
         self.matches += 1;
         if self.placement_left() == 0 {
+            self.rating.deviation = self.rating.deviation.min(PLACED_DEVIATION);
             let points = self.rating.points();
             self.rank = Some(match self.rank {
                 Some(rank) => rank.moved_to(points),
@@ -192,6 +197,19 @@ mod tests {
         assert_eq!(weak.rank, Some(Rank::LOWEST), "{weak:?}");
         let strong = after(&[(2050.0, Score::Win); 5]);
         assert_eq!(strong.rank, Some(Rank::HIGHEST), "{strong:?}");
+    }
+
+    #[test]
+    fn one_match_after_the_placement_costs_one_rank_at_most() {
+        for rival in [700.0, 1000.0, 1350.0] {
+            for score in [Score::Win, Score::Draw, Score::Loss] {
+                let mut player = after(&[(rival, score); 5]);
+                let before = player.rank.unwrap().index();
+                let change = player.record(Rating::fixed(700.0), Score::Loss);
+                let lost = before - change.after.rank.unwrap().index();
+                assert!(lost <= 1 && change.points() >= -60, "{change:?}");
+            }
+        }
     }
 
     #[test]

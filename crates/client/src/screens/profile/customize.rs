@@ -184,7 +184,7 @@ impl Customize {
         }
 
         let y = 596.0;
-        ui.text_mid("COLOUR", GRID.x, y, 21.0, Weight::Bold, theme::MUTED, Align::Left);
+        ui.text_mid("COLOR", GRID.x, y, 21.0, Weight::Bold, theme::MUTED, Align::Left);
         for (i, &tint) in Tint::ALL.iter().enumerate() {
             let area = cell(GRID.x, 616.0, i, 8, 80.0);
             let card = card(ui, player, area, tint.unlock(), tint == player.identity.tint);

@@ -158,7 +158,7 @@ impl Achievement {
             Achievement::Marathoner => "Win a match of 60 moves or more",
             Achievement::Stonewall => "Draw with the Queen or King level",
             Achievement::Unstoppable => "Win 5 matches in a row",
-            Achievement::TwoFaced => "Win 10 matches with each colour",
+            Achievement::TwoFaced => "Win 10 matches with each color",
             Achievement::Executioner => "Give checkmate 25 times",
             Achievement::Veteran => "Finish 100 matches",
             Achievement::Immortal => "Win 100 matches",

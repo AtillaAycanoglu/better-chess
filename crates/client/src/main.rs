@@ -20,6 +20,7 @@ use audio::Audio;
 use history::{FinishedMatch, History};
 use macroquad::prelude::*;
 use player::{News, Player};
+use ranking::Name;
 use screens::{
     collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
     profile::ProfileScreen, result::ResultScreen, settings::SettingsScreen, Screen,
@@ -70,12 +71,12 @@ async fn main() {
     loop {
         ui.begin_frame();
         let next = match &mut view {
-            View::Home(s) => s.frame(&mut ui, &art),
+            View::Home(s) => s.frame(&mut ui, &art, &player),
             View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
             View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
             View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
             View::Profile(s) => s.frame(&mut ui, &art, &mut player),
-            View::Result(s, done) => s.frame(&mut ui, &art, &done.0, &done.1),
+            View::Result(s, done) => s.frame(&mut ui, &art, &done.0, &done.1, &player.identity),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
                     // Saved at once, in case the game is closed during the ending.
@@ -99,7 +100,8 @@ async fn main() {
             Some(Screen::Computer) => view = View::Computer(Computer::new()),
             Some(Screen::Collection) => view = View::Collection(Collection::new()),
             Some(Screen::Match) => {
-                view = View::Match(Box::new(MatchScreen::new(&profile)), None);
+                view =
+                    View::Match(Box::new(MatchScreen::new(&profile, player.identity.name)), None);
             }
             Some(Screen::Settings) => {
                 view = View::Settings(Box::new(SettingsScreen::new(&profile)));
@@ -160,14 +162,16 @@ fn first_view(profile: &Profile) -> View {
             }
             let rival = history::Rival::Computer(profile.setup.level);
             let done = FinishedMatch::new(game, player, rival, profile.setup.minutes, 0);
-            let news = load_player(&History::default()).add(&done.record);
+            let news = load_player(&History::load()).add(&done.record);
             View::Result(ResultScreen::new(), Box::new((done, news)))
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
-            "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
+            "match" => {
+                return View::Match(Box::new(MatchScreen::new(profile, Name::default())), None)
+            }
             "profile" => return View::Profile(Box::new(ProfileScreen::new())),
             "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
             "victory" => return done(mate, Color::White),
