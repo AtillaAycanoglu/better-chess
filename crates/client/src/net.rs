@@ -243,6 +243,17 @@ impl Net {
         }
     }
 
+    /// Stands for the account in files. The secret cannot be read from it.
+    /// `None` without an account.
+    pub fn account_key(&self) -> Option<String> {
+        let (server, token) = (self.server.as_ref()?, self.token.as_ref()?);
+        // FNV-1a, as the hashes of `std` may change between versions.
+        let hash = token.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        Some(format!("{server} {hash:016x}"))
+    }
+
     pub fn is_online(&self) -> bool {
         self.status == Status::Online
     }
@@ -283,8 +294,7 @@ impl Net {
                 self.link = Some(open(url));
             }
         }
-        loop {
-            let Some(link) = &self.link else { break };
+        while let Some(link) = &self.link {
             match link.said.try_recv() {
                 Ok(FromSocket::Open) => {
                     let auth = self.token.clone().map_or(Auth::New, Auth::Token);

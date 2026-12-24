@@ -3,6 +3,7 @@
 use super::Screen;
 use crate::art::Art;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
+use crate::net::Net;
 use crate::settings::{EffectLevel, Profile, Settings, Skill, WINDOW_SIZES};
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
@@ -56,11 +57,17 @@ impl SettingsScreen {
     }
 
     /// Edits `profile`. The caller applies and saves the changes.
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, profile: &mut Profile) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        net: &Net,
+        profile: &mut Profile,
+    ) -> Option<Screen> {
         // First, because it covers everything around the board.
         self.preview.frame(ui, art, profile);
 
-        let next = nav::nav_bar(ui, Some(Tab::Settings));
+        let next = nav::nav_bar(ui, net, Some(Tab::Settings));
         let title = Weight::BlackItalic;
         ui.text_mid("SETTINGS", 40.0, 162.5, 72.0, title, theme::TEXT, Align::Left);
         note(ui, "Changes are saved right away.", 1240.0, 168.0, Align::Right);
@@ -102,7 +109,7 @@ impl SettingsScreen {
 
         heading(ui, "BOARD", MIDDLE, 422.0);
         switch(ui, "Show legal moves", 444.0, &mut settings.legal_moves);
-        ui.fill(Rect::new(MIDDLE, 496.0, COLUMN, 2.0), theme::hex(0x2A2545));
+        ui.fill(Rect::new(MIDDLE, 496.0, COLUMN, 2.0), theme::LINE);
         switch(ui, "Board coordinates", 498.0, &mut settings.coordinates);
 
         heading(ui, "RESIGNING", MIDDLE, 608.0);
@@ -387,7 +394,7 @@ fn switch(ui: &mut Ui, label: &str, y: f32, on: &mut bool) {
         ui.fill(area, theme::ICE);
         ui.fill(Rect::new(area.x + 34.0, area.y + 6.0, 20.0, 20.0), theme::BACKGROUND);
     } else {
-        ui.fill(area, theme::hex(0x2A2545));
+        ui.fill(area, theme::LINE);
         ui.border(area, 2.0, theme::hex(0x857FA8));
         ui.fill(Rect::new(area.x + 6.0, area.y + 6.0, 20.0, 20.0), theme::FAINT);
     }

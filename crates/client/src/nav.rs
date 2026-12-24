@@ -1,8 +1,9 @@
 //! The bar at the top of every screen except the match.
 
+use crate::net::Net;
 use crate::screens::Screen;
 use crate::theme;
-use crate::ui::{Align, Ui, Weight};
+use crate::ui::{grouped, Align, Ui, Weight};
 use macroquad::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ fn draw_sliders(ui: &Ui, centre: Vec2, color: Color) {
 }
 
 /// Draws the bar with `active` marked and returns the screen to open, if one was picked.
-pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
+pub fn nav_bar(ui: &mut Ui, net: &Net, active: Option<Tab>) -> Option<Screen> {
     let (top, height) = (36.0, 72.0);
     let cy = top + height / 2.0;
     ui.fill(Rect::new(0.0, top, 1280.0, height), theme::BACKGROUND);
@@ -32,7 +33,7 @@ pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
 
     let tabs = [
         (Tab::Home, "HOME", Some(Screen::Home)),
-        (Tab::Store, "STORE", None),
+        (Tab::Store, "STORE", Some(Screen::Store(None))),
         (Tab::Collection, "COLLECTION", Some(Screen::Collection)),
         (Tab::Matches, "MATCHES", None),
     ];
@@ -77,5 +78,38 @@ pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
     if ui.click(area) {
         picked = Some(Screen::Settings);
     }
+
+    // From right to left, since the number changes the width.
+    let right = area.x - 30.0;
+    if let Some(account) = &net.account {
+        let width = balance_width(ui, account.crowns);
+        let area = Rect::new(right - width, 50.0, width, 44.0);
+        balance(ui, area, account.crowns, net.is_online());
+        if ui.click(area) {
+            picked = Some(Screen::Crowns(None));
+        }
+    }
     picked
+}
+
+const BALANCE_SIZE: f32 = 21.0;
+
+fn balance_width(ui: &Ui, crowns: u32) -> f32 {
+    ui.text_width(&grouped(crowns), BALANCE_SIZE, Weight::Bold) + 82.0
+}
+
+/// The player's Crowns, dimmed while the server cannot confirm the number.
+fn balance(ui: &Ui, area: Rect, crowns: u32, sure: bool) {
+    let alpha = if sure { 1.0 } else { 0.45 };
+    let color = if ui.hover(area) { theme::ICE } else { theme::TEXT };
+    let color = theme::fade(color, alpha);
+    let (x, cy) = (area.x, area.center().y);
+    ui.fill(area, theme::OPTION);
+    ui.crown(x + 14.0, cy - 12.0, 24.0, alpha);
+    let number = grouped(crowns);
+    ui.text_mid(&number, x + 46.0, cy, BALANCE_SIZE, Weight::Bold, color, Align::Left);
+    let plus = vec2(area.right() - 21.0, cy);
+    ui.fill(Rect::new(plus.x - 6.0, plus.y - 1.0, 12.0, 2.0), color);
+    ui.fill(Rect::new(plus.x - 1.0, plus.y - 6.0, 2.0, 5.0), color);
+    ui.fill(Rect::new(plus.x - 1.0, plus.y + 1.0, 2.0, 5.0), color);
 }

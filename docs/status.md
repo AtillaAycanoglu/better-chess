@@ -10,7 +10,10 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.
 - Beş seviyeli bilgisayar rakibi.
-- Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection, Settings.
+- Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection, Settings, Store, Get Crowns.
+- Mağaza: sunucuya bağlıyken Crowns ile görünüm alınıyor, alınanlar takılıyor. Koleksiyonda alınmamış ürünler
+  kilitli ve mağazayı açıyor. Paketler yalnızca sunucunun deneme kipinde, ücretsiz deneme olarak alınabiliyor.
+  Sunucu adresi olmayan sürümde hiçbir şey satılmıyor, bütün görünümler serbest.
 - Maçta tıklayarak ya da sürükleyerek oynama, saatler, hamle listesi, alınan taşlar, beraberlik teklifi, terk.
 - Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
@@ -25,16 +28,16 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 | Loading, Welcome | [Loading](../design/png/Loading.png), [Welcome](../design/png/Welcome.png) | Welcome başlangıç seviyesini seçtiriyor |
 | Matches | [Matches](../design/png/Matches.png) | Maç geçmişi ve tekrar izleme |
 | Friend, Online | [Friend](../design/png/Friend.png), [Online](../design/png/Online.png) | Steam ve sunucu ister |
-| Store, Crowns | [Store](../design/png/Store.png), [Crowns](../design/png/Crowns.png) | Sunucu ve Steam ödemesi ister |
 
-Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" diyor.
+Menüde MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" diyor.
 
 ## Tasarımdan bilerek ayrılan yerler
 
 - Pencere şeridinin solunda, tasarımda olmayan at simgesi ve kırmızı-mavi kesik var.
 - Linux ve macOS'ta pencere çubuğunu hâlâ işletim sistemi çiziyor. macroquad kenarlıksız pencere desteklemiyor,
   Windows'ta çubuğu açılıştan hemen sonra `window.rs` kaldırıyor.
-- Koleksiyonda her şey açık, kilit ve fiyat yok.
+- Sunucusuz sürümde koleksiyonda ve mağazada her şey açık, kilit ve fiyat yok.
+- Mağaza satın almadan önce bir kez soruyor. Crowns paketlerinde fiyat yerine durum yazıyor.
 - Sonuç ekranında Crowns yerine maçın sayıları, REVIEW MATCH yerine CHANGE RIVAL var.
 - Ana ekranda sahte arkadaş listesi yerine Steam bağlanınca dolacağını söyleyen kısa bir yazı var.
 
@@ -67,7 +70,7 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 4. Maçları kaydet, Matches ekranını yap.
 5. Steam bağlantısı, ardından arkadaşla oyun.
 6. Sunucu: çevrimiçi eşleşme, puan, bakiye. `chess-core` sunucuda da hamleleri doğrulamak için hazır.
-7. Mağaza ve Steam ödemesi.
+7. Crowns paketleri için Steam ödemesi.
 
 ## Geliştirme ortamı notları
 

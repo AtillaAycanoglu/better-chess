@@ -34,6 +34,9 @@ pub const SELECTED: Color = hex(0x16325A);
 pub const BLUE_SIDE: Color = hex(0x123A6B);
 pub const BLUE_DARK: Color = hex(0x0C2A52);
 pub const GOLD: Color = hex(0xFFC94A);
+pub const GOLD_SHADE: Color = hex(0xD9962B);
+/// Thin lines between things.
+pub const LINE: Color = hex(0x2A2545);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectStyle {

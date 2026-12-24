@@ -2,6 +2,7 @@ use super::home::{self, Giant, HERO_TOP};
 use super::{level_name, MatchSetup, Screen, SideChoice};
 use crate::art::Art;
 use crate::nav;
+use crate::net::Net;
 use crate::theme::{self, hex};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
 use chess_ai::Level;
@@ -27,14 +28,20 @@ impl Computer {
     }
 
     /// Edits `setup`. Returns `Screen::Match` when PLAY is clicked.
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, setup: &mut MatchSetup) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        net: &Net,
+        setup: &mut MatchSetup,
+    ) -> Option<Screen> {
         self.draw_hero(ui, setup);
         let name = level_name(setup.level);
         ui.text_mid(name, 40.0, 612.0, 80.0, Weight::BlackItalic, theme::TEXT, Align::Left);
         let about = description(setup.level);
         ui.text_mid(about, 40.0, 671.0, 25.0, Weight::SemiBold, theme::MUTED, Align::Left);
 
-        let next = nav::nav_bar(ui, Some(nav::Tab::Home));
+        let next = nav::nav_bar(ui, net, Some(nav::Tab::Home));
         let title = "PLAY THE COMPUTER";
         ui.text_mid(title, LEFT, 157.0, 50.0, Weight::BlackItalic, theme::TEXT, Align::Left);
 
