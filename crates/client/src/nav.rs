@@ -11,9 +11,19 @@ pub enum Tab {
     Store,
     Collection,
     Matches,
+    /// The icon on the right.
+    Settings,
 }
 
-/// Draws the bar and returns the screen to open, if one was picked.
+/// The settings icon: three sliders.
+fn draw_sliders(ui: &Ui, centre: Vec2, color: Color) {
+    for (y, knob) in [(-6.0, -4.0), (0.0, 4.0), (6.0, -2.0)] {
+        ui.fill(Rect::new(centre.x - 9.0, centre.y + y - 1.0, 18.0, 2.0), color);
+        ui.fill(Rect::new(centre.x + knob - 1.5, centre.y + y - 3.0, 3.0, 6.0), color);
+    }
+}
+
+/// Draws the bar with `active` marked and returns the screen to open, if one was picked.
 pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
     let (top, height) = (36.0, 72.0);
     let cy = top + height / 2.0;
@@ -50,6 +60,22 @@ pub fn nav_bar(ui: &mut Ui, active: Option<Tab>) -> Option<Screen> {
             }
         }
         x += width + 30.0;
+    }
+
+    let area = Rect::new(1208.0, 50.0, 44.0, 44.0);
+    let color = if ui.hover(area) {
+        theme::ICE
+    } else if active == Some(Tab::Settings) {
+        theme::TEXT
+    } else {
+        theme::FAINT
+    };
+    draw_sliders(ui, area.center(), color);
+    if active == Some(Tab::Settings) {
+        ui.fill(Rect::new(area.x, top + height - 4.0, area.w, 4.0), theme::RED);
+    }
+    if ui.click(area) {
+        picked = Some(Screen::Settings);
     }
     picked
 }

@@ -5,6 +5,7 @@
 //! moves can overlap freely. Sizes are in board squares, times in seconds.
 
 use crate::art;
+use crate::settings::{EffectLevel, Settings};
 use crate::theme::{self, fade, hex, EffectStyle};
 use crate::ui::Ui;
 use chess_core::{Color as Side, Piece, PieceKind};
@@ -338,6 +339,8 @@ fn fragment(cell: &[(f32, f32)], centre: Vec2, direction: Vec2) -> Flyer {
 
 pub struct Effects {
     style: EffectStyle,
+    level: EffectLevel,
+    shake: bool,
     square: f32,
     /// By colour, kind and cell.
     shapes: Vec<Shape>,
@@ -347,7 +350,7 @@ pub struct Effects {
 impl Effects {
     /// `square` is the size of a board square and `pieces` an index into
     /// `theme::PIECE_SETS`.
-    pub fn new(style: EffectStyle, square: f32, pieces: usize) -> Effects {
+    pub fn new(style: EffectStyle, settings: &Settings, square: f32, pieces: usize) -> Effects {
         let mut shapes = Vec::with_capacity(2 * PieceKind::ALL.len() * CELLS.len());
         for color in [Side::White, Side::Black] {
             for kind in PieceKind::ALL {
@@ -355,7 +358,14 @@ impl Effects {
                 shapes.extend(CELLS.iter().map(|cell| Shape::new(piece, pieces, cell, square)));
             }
         }
-        Effects { style, square, shapes, live: Vec::new() }
+        Effects {
+            style,
+            level: settings.effects,
+            shake: settings.screen_shake,
+            square,
+            shapes,
+            live: Vec::new(),
+        }
     }
 
     /// Starts the effect of a move. Call it when the piece starts to move.
@@ -373,6 +383,14 @@ impl Effects {
     /// Draws what belongs under the pieces.
     pub fn draw_below(&self, ui: &Ui) {
         for live in &self.live {
+            match self.level {
+                EffectLevel::Full => {}
+                EffectLevel::Reduced => {
+                    self.draw_band(ui, live, 0.03, 0.22, fade(self.style.color(), 0.7));
+                    continue;
+                }
+                EffectLevel::Off => continue,
+            }
             match self.style {
                 EffectStyle::Spark => self.draw_spark(ui, live),
                 EffectStyle::IceShatter => self.draw_ice(ui, live),
@@ -383,6 +401,9 @@ impl Effects {
 
     /// Draws what belongs over the pieces.
     pub fn draw_above(&self, _ui: &Ui) {
+        if self.level != EffectLevel::Full {
+            return;
+        }
         for live in &self.live {
             let t = live.since_impact();
             if t < 0.0 {
@@ -399,6 +420,9 @@ impl Effects {
 
     /// How far the board is shaken right now.
     pub fn shake(&self) -> Vec2 {
+        if !self.shake {
+            return Vec2::ZERO;
+        }
         let shake = |live: &Live| {
             let x = live.since_impact() / SHAKE_TIME;
             if live.event.captured.is_none() || !(0.0..1.0).contains(&x) {

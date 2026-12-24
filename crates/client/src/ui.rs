@@ -8,6 +8,7 @@
 
 use crate::theme;
 use macroquad::prelude::*;
+use sounds::Sound;
 
 pub const WIDTH: f32 = 1280.0;
 pub const BOTTOM: f32 = 720.0;
@@ -48,6 +49,8 @@ pub struct Ui {
     scale: f32,
     pointer: bool,
     toast: Option<(String, f32)>,
+    /// Sounds asked for and the seconds until each. `Audio` takes them.
+    pub sounds: Vec<(Sound, f32)>,
 }
 
 impl Ui {
@@ -73,6 +76,7 @@ impl Ui {
             scale: 1.0,
             pointer: false,
             toast: None,
+            sounds: Vec::new(),
         }
     }
 
@@ -112,11 +116,21 @@ impl Ui {
         area.contains(self.mouse)
     }
 
-    /// Whether `area` was clicked this frame. Also shows the hand cursor.
+    /// Plays `sound` in `delay` seconds.
+    pub fn play(&mut self, sound: Sound, delay: f32) {
+        self.sounds.push((sound, delay));
+    }
+
+    /// Whether `area` was clicked this frame. Also shows the hand cursor and
+    /// makes the click heard.
     pub fn click(&mut self, area: Rect) -> bool {
         let hover = self.hover(area);
         self.pointer |= hover;
-        hover && self.pressed
+        let clicked = hover && self.pressed;
+        if clicked {
+            self.play(Sound::Click, 0.0);
+        }
+        clicked
     }
 
     /// Shows the hand cursor this frame.

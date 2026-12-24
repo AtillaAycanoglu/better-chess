@@ -32,6 +32,8 @@
   oyunun kodunu da açmayı gerektirirdi.
 - **Resimler kodda SVG:** `resvg` açılışta dokuya çeviriyor. Renk ve şekil dosya düzenlemeden değişiyor.
 - **Prototipte Crowns gösterilmiyor:** Gerçek bir bakiye yok, sahte sayı göstermek yanıltıcı olurdu.
+- **Sesler kodla üretiliyor:** Hazır kayıt kullanılmadığı için lisans sorunu yok. Müzik ve ses düzeyleri öneri.
+- **Ayar dosyası düz metin:** Her satır bir ayar. Bozuk ya da eksik satır yalnızca kendi ayarını varsayılana döndürür.
 - **Yazı tipi Saira Condensed:** SIL Open Font License, lisansı oyunla birlikte dağıtılmalı.
 
 ## Steam ile ilgili bilinenler
@@ -43,5 +45,5 @@
 ## Henüz konuşulmadı
 
 Puan ve sıralama sistemi, sunucunun nerede çalışacağı, hileye karşı önlem, oyunun ücretli mi
-ücretsiz mi olacağı, gerçek fiyatlar, erken terk edenin Crowns alıp almayacağı, müzik ve sesler,
+ücretsiz mi olacağı, gerçek fiyatlar, erken terk edenin Crowns alıp almayacağı,
 deponun lisansı.

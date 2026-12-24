@@ -22,10 +22,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Takes off the system's bar and makes room for ours.
-    pub fn new() -> Frame {
+    /// Takes off the system's bar and gives the window its size, like
+    /// `set_size`.
+    pub fn new((width, height): (u32, u32)) -> Frame {
         let custom = system::remove_bar();
-        set_size(1280, 720);
+        set_size(width, height);
         Frame { custom, grab: None }
     }
 

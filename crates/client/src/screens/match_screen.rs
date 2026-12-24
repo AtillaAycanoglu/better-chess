@@ -1,14 +1,17 @@
 //! The match against the computer: board, clocks, move list and the computer's
 //! thinking thread.
 
-use super::{color_name, level_name, FinishedMatch, MatchSetup, SideChoice};
+use super::{color_name, level_name, FinishedMatch, SideChoice};
 use crate::art::{self, Art};
+use crate::audio;
 use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
-use crate::theme::{self, Loadout};
+use crate::settings::{EffectLevel, Profile, Settings};
+use crate::theme::{self, EffectStyle, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use chess_ai::Level;
 use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, Square};
 use macroquad::prelude::*;
+use sounds::Sound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
@@ -18,6 +21,10 @@ const PANEL_X: f32 = 704.0;
 const STRIP_H: f32 = 148.0;
 /// The computer never answers faster than this, so its moves can be followed.
 const MIN_THINKING: f64 = 0.6;
+/// The clock warns the player once below this many seconds.
+const LOW_TIME: f32 = 20.0;
+/// When the banner comes in after the end of the match.
+const BANNER_TIME: f32 = 0.7;
 /// How long the final position stays before the result screen opens.
 const ENDING_TIME: f32 = 2.4;
 
@@ -73,6 +80,7 @@ pub struct MatchScreen {
     player: Side,
     level: Level,
     loadout: Loadout,
+    settings: Settings,
     /// Seconds left for white and black, or `None` without clocks.
     clocks: Option<[f32; 2]>,
     selected: Option<Square>,
@@ -91,10 +99,13 @@ pub struct MatchScreen {
     /// Time since the match ended.
     ended: f32,
     strips: [Texture2D; 2],
+    /// Sounds of this frame and the seconds until each is played.
+    sounds: Vec<(Sound, f32)>,
 }
 
 impl MatchScreen {
-    pub fn new(setup: MatchSetup, loadout: Loadout) -> MatchScreen {
+    pub fn new(profile: &Profile) -> MatchScreen {
+        let Profile { settings, loadout, setup } = *profile;
         let player = match setup.side {
             SideChoice::White => Side::White,
             SideChoice::Black => Side::Black,
@@ -106,13 +117,14 @@ impl MatchScreen {
             player,
             level: setup.level,
             loadout,
+            settings,
             clocks: setup.minutes.map(|m| [m as f32 * 60.0; 2]),
             selected: None,
             dragging: false,
             deselect_on_release: false,
             promotion: None,
             slide: None,
-            effects: Effects::new(loadout.effect, SQUARE, loadout.pieces),
+            effects: Effects::new(loadout.effect, &settings, SQUARE, loadout.pieces),
             thinking: None,
             asking_resign: false,
             offer: DrawOffer::None,
@@ -121,6 +133,7 @@ impl MatchScreen {
                 strip_art(player.other(), "#5E1030", "#FF3B57"),
                 strip_art(player, "#123A6B", "#6FD8FF"),
             ],
+            sounds: Vec::new(),
         }
     }
 
@@ -142,12 +155,23 @@ impl MatchScreen {
         }
         ui.set_camera(Vec2::ZERO);
         draw_margins(ui);
-        self.draw_coordinates(ui);
+        if self.settings.coordinates {
+            self.draw_coordinates(ui);
+        }
         self.draw_strips(ui, art);
         self.draw_moves(ui);
         self.actions(ui);
+        ui.sounds.append(&mut self.sounds);
 
-        if self.game.outcome().is_some() {
+        if let Some(outcome) = self.game.outcome() {
+            if self.ended == 0.0 {
+                let sound = match outcome.winner() {
+                    Some(winner) if winner == self.player => Sound::Victory,
+                    Some(_) => Sound::Defeat,
+                    None => Sound::Draw,
+                };
+                ui.play(sound, BANNER_TIME - audio::LATENCY);
+            }
             self.ended += dt;
             self.draw_ending(ui);
             if self.ended > ENDING_TIME {
@@ -175,7 +199,11 @@ impl MatchScreen {
         let side = self.game.board().side_to_move();
         if let Some(clocks) = &mut self.clocks {
             let left = &mut clocks[side.index()];
+            let before = *left;
             *left = (*left - dt).max(0.0);
+            if side == self.player && before >= LOW_TIME && *left < LOW_TIME {
+                self.sounds.push((Sound::LowTime, 0.0));
+            }
             if *left == 0.0 {
                 self.game.time_out(side);
                 self.clear_input();
@@ -221,7 +249,8 @@ impl MatchScreen {
         let (from, to) = (self.center(mv.from), self.center(mv.to));
         let mut pieces = vec![(piece, dropped_at.unwrap_or(from), to)];
         let mut targets = vec![mv.to];
-        if let Some((rook_from, rook_to)) = board.castling_rook_move(mv) {
+        let castling = board.castling_rook_move(mv);
+        if let Some((rook_from, rook_to)) = castling {
             let rook = Piece { color: piece.color, kind: PieceKind::Rook };
             pieces.push((rook, self.center(rook_from), self.center(rook_to)));
             targets.push(rook_to);
@@ -233,8 +262,29 @@ impl MatchScreen {
             to,
             captured: captured.map(|(sq, p)| (p, self.center(sq))),
         });
+        self.add_move_sounds(captured.is_some(), castling.is_some(), mv.promotion.is_some());
         self.clear_input();
         self.offer = DrawOffer::None;
+    }
+
+    /// The sounds of a move that has just started, heard when it lands.
+    fn add_move_sounds(&mut self, capture: bool, castling: bool, promotion: bool) {
+        let landing = MOVE_TIME - audio::LATENCY;
+        let sound = match (capture, self.settings.effects, self.loadout.effect) {
+            (false, ..) if castling => Sound::Castle,
+            (false, ..) => Sound::Move,
+            (true, EffectLevel::Full, EffectStyle::Spark) => Sound::SparkCapture,
+            (true, EffectLevel::Full, EffectStyle::IceShatter) => Sound::IceCapture,
+            (true, EffectLevel::Full, EffectStyle::InkSplash) => Sound::InkCapture,
+            (true, ..) => Sound::PlainCapture,
+        };
+        self.sounds.push((sound, landing));
+        if promotion {
+            self.sounds.push((Sound::Promote, landing + 0.08));
+        }
+        if self.game.board().in_check() && self.game.outcome().is_none() {
+            self.sounds.push((Sound::Check, landing + 0.12));
+        }
     }
 
     fn clear_input(&mut self) {
@@ -361,7 +411,8 @@ impl MatchScreen {
             let c = self.corner(sq);
             pieces.draw(piece, c.x, c.y, SQUARE, if lifted { 0.3 } else { 1.0 });
         }
-        if let (Some(from), None) = (self.selected, self.promotion) {
+        if let (true, Some(from), None) = (self.settings.legal_moves, self.selected, self.promotion)
+        {
             self.draw_targets(ui, board, from);
         }
         if let Some(slide) = &self.slide {
@@ -548,8 +599,7 @@ impl MatchScreen {
                 self.asking_resign = false;
             }
             if ui.primary_button(Rect::new(1096.0, y, 160.0, h), "YES, RESIGN", 24.0) {
-                self.game.resign(self.player);
-                self.clear_input();
+                self.resign();
             }
             return;
         }
@@ -574,14 +624,23 @@ impl MatchScreen {
             }
         }
         if ui.secondary_button(Rect::new(1000.0, y, 256.0, h), "RESIGN", 22.0) {
-            self.asking_resign = true;
+            if self.settings.confirm_resign {
+                self.asking_resign = true;
+            } else {
+                self.resign();
+            }
         }
+    }
+
+    fn resign(&mut self) {
+        self.game.resign(self.player);
+        self.clear_input();
     }
 
     /// A slanted banner across the board that names how the match ended.
     fn draw_ending(&self, ui: &Ui) {
         let Some(outcome) = self.game.outcome() else { return };
-        let t = ((self.ended - 0.7) / 0.18).clamp(0.0, 1.0);
+        let t = ((self.ended - BANNER_TIME) / 0.18).clamp(0.0, 1.0);
         if t == 0.0 {
             return;
         }
@@ -637,7 +696,7 @@ fn draw_margins(ui: &Ui) {
 fn draw_clock(ui: &Ui, seconds: f32, top: f32, running: bool, player: bool) {
     let right = PANEL_X + 576.0 - 24.0;
     let text = clock_text(seconds);
-    let low = seconds < 20.0;
+    let low = seconds < LOW_TIME;
     if running {
         let area = Rect::new(right - 188.0, top + 26.0, 188.0, 96.0);
         let c = area.center();

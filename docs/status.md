@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 24 Aralık 2026, sürüm 0.1.1.
+Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 
 | Ana ekran | Maç | Koleksiyon |
 | --- | --- | --- |
@@ -10,17 +10,19 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.1.1.
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.
 - Beş seviyeli bilgisayar rakibi.
-- Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection.
+- Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection, Settings.
 - Maçta tıklayarak ya da sürükleyerek oynama, saatler, hamle listesi, alınan taşlar, beraberlik teklifi, terk.
 - Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
+- 13 ses ve 80 saniyelik müzik. Hepsini açılışta `crates/sounds` hesaplıyor, hazır kayıt yok.
+- Ayarlar, seçilen görünüm ve son maç seçimi diske kaydediliyor. Windows'ta
+  `%APPDATA%\Better Chess\settings.txt`, Linux'ta `~/.config/Better Chess/settings.txt`.
 
 ## Tasarımı hazır, kodu yok
 
 | Ekran | Tasarım | Not |
 | --- | --- | --- |
 | Loading, Welcome | [Loading](../design/png/Loading.png), [Welcome](../design/png/Welcome.png) | Welcome başlangıç seviyesini seçtiriyor |
-| Settings | [Settings](../design/png/Settings.png) | Pencere boyutu, ses, efekt düzeyi |
 | Matches | [Matches](../design/png/Matches.png) | Maç geçmişi ve tekrar izleme |
 | Friend, Online | [Friend](../design/png/Friend.png), [Online](../design/png/Online.png) | Steam ve sunucu ister |
 | Store, Crowns | [Store](../design/png/Store.png), [Crowns](../design/png/Crowns.png) | Sunucu ve Steam ödemesi ister |
@@ -38,8 +40,10 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 
 ## Bilinen eksikler
 
-- Hiçbir şey diske kaydedilmiyor: seçilen görünüm ve ayarlar oyun kapanınca sıfırlanıyor.
-- Ses yok.
+- Sesler ölçülerek yapıldı, henüz kimse dinleyip beğendiğini söylemedi. Ses düzeyleri `crates/sounds/src/effects.rs`
+  ve `music.rs` başındaki sabitlerde.
+- Oyun açıkken kulaklık takılıp çıkarılırsa ses yeni aygıta geçmeyebilir, oyunu yeniden açmak gerekir (quad-snd'nin sınırı).
+- Ekrana sığmayan pencere boyutu ekranın %90'ına küçülür: 1920x1080 ekranda en büyük seçenek 1728x972 olur.
 - Windows'un kendi çubuğu açılışta çok kısa bir an görünebilir.
 - Zayıf seviyeler oyun sonunu bitiremiyor: Knight kale ve şahla, Pawn vezir ve şahla mat edemiyor.
 - Linux'ta kenarlar tırtıklı, macroquad orada kenar yumuşatmayı açmıyor gibi görünüyor.
@@ -58,8 +62,8 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 Önerilen sıra, oyunun sahibi onaylamadı:
 
 1. Oynayanların yorumuna göre efekt sürelerini (`effects.rs` başındaki sabitler) ve seviyeleri ayarla.
-2. Ayarları ve seçilen görünümü diske kaydet, Settings ve Welcome ekranlarını yap.
-3. Ses ekle.
+2. Oyunun sahibinin yorumuna göre sesleri ve müziği düzelt.
+3. Welcome ekranını yap.
 4. Maçları kaydet, Matches ekranını yap.
 5. Steam bağlantısı, ardından arkadaşla oyun.
 6. Sunucu: çevrimiçi eşleşme, puan, bakiye. `chess-core` sunucuda da hamleleri doğrulamak için hazır.
@@ -71,3 +75,5 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
   `cargo build --release --target x86_64-pc-windows-gnu`.
 - Wine bulut ortamında "free(): invalid pointer" ile kapanırsa temiz ortamla çalıştır:
   `env -i PATH="$PATH" HOME=/tmp/wine WINEPREFIX=/tmp/wine/prefix wine better-chess.exe`.
+- Linux'ta derlemek için `libasound2-dev` gerekir. Ses kartı olmayan makinede oyun sessiz çalışır, günlükte
+  "Can't open PCM device" görünür. Sesi denemek için `pulseaudio` ve `module-null-sink` ile kaydedilebilir.

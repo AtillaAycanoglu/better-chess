@@ -5,7 +5,7 @@
 #
 #   tools/screenshot.sh <screen> <output prefix> [step ...]
 #
-# Screens: home computer collection match victory defeat draw
+# Screens: home computer collection settings match victory defeat draw
 # Steps:   move X Y | click X Y | wait SECONDS | snap NAME
 #          X and Y are design coordinates (1280x720, visible from y 36)
 #
@@ -16,6 +16,8 @@ screen=$1 out=$2
 shift 2
 cd "$(dirname "$0")/.."
 export LIBGL_ALWAYS_SOFTWARE=1 BC_SCREEN=$screen
+# Start from the default settings and leave the real ones alone, unless told where.
+export XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$(mktemp -d)}
 xvfb-run -a -s "-screen 0 1280x684x24" bash -c '
 out=$1; shift
 target/debug/better-chess > "$out.log" 2>&1 & game=$!

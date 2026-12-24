@@ -3,6 +3,7 @@ pub mod computer;
 pub mod home;
 pub mod match_screen;
 pub mod result;
+pub mod settings;
 
 use chess_ai::Level;
 use chess_core::{Color, Game};
@@ -13,6 +14,7 @@ pub enum Screen {
     Computer,
     Collection,
     Match,
+    Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
