@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 24 Aralık 2026, sürüm 0.1.0.
+Son güncelleme: 24 Aralık 2026, sürüm 0.1.1.
 
 | Ana ekran | Maç | Koleksiyon |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.1.0.
 - Beş seviyeli bilgisayar rakibi.
 - Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection.
 - Maçta tıklayarak ya da sürükleyerek oynama, saatler, hamle listesi, alınan taşlar, beraberlik teklifi, terk.
+- Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
 
 ## Tasarımı hazır, kodu yok
@@ -28,7 +29,9 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 
 ## Tasarımdan bilerek ayrılan yerler
 
-- Pencere çubuğunu biz değil işletim sistemi çiziyor. macroquad kenarlıksız pencere desteklemiyor.
+- Pencere şeridinin solunda, tasarımda olmayan at simgesi ve kırmızı-mavi kesik var.
+- Linux ve macOS'ta pencere çubuğunu hâlâ işletim sistemi çiziyor. macroquad kenarlıksız pencere desteklemiyor,
+  Windows'ta çubuğu açılıştan hemen sonra `window.rs` kaldırıyor.
 - Koleksiyonda her şey açık, kilit ve fiyat yok.
 - Sonuç ekranında Crowns yerine maçın sayıları, REVIEW MATCH yerine CHANGE RIVAL var.
 - Ana ekranda sahte arkadaş listesi yerine Steam bağlanınca dolacağını söyleyen kısa bir yazı var.
@@ -37,7 +40,7 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 
 - Hiçbir şey diske kaydedilmiyor: seçilen görünüm ve ayarlar oyun kapanınca sıfırlanıyor.
 - Ses yok.
-- Pencere sabit 1280x684 piksel. Yüksek çözünürlüklü ekranda küçük kalabilir.
+- Windows'un kendi çubuğu açılışta çok kısa bir an görünebilir.
 - Zayıf seviyeler oyun sonunu bitiremiyor: Knight kale ve şahla, Pawn vezir ve şahla mat edemiyor.
 - Linux'ta kenarlar tırtıklı, macroquad orada kenar yumuşatmayı açmıyor gibi görünüyor.
 - Windows sürümü imzasız, Windows açılışta uyarabilir.
@@ -46,7 +49,7 @@ Menüde STORE ve MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" 
 
 - Hamle üretimi yayımlanmış perft sayılarıyla aynı.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
-- Windows sürümü Wine altında açıldı ve hamle yapıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
+- Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 36/40, Rook-Knight 19/20, Queen-Rook 10/10, King-Queen 6/6.
 

@@ -8,6 +8,7 @@
 - Steam için, efektli ve özgün bir 2D satranç oyunu.
 - Rust ile yazılır.
 - Yalnızca kendi istemcisiyle oynanır. Menüler ve maçlar aynı pencerede geçer, tam ekran yok.
+- Windows'un beyaz pencere çubuğu yok, yerinde oyuna uygun kendi şeridimiz var.
 - Oyunun tamamı İngilizce.
 - İlk sürümde üç mod olacak: bilgisayara karşı, arkadaşla ve tanımadığın rakiple çevrimiçi eşleşme.
 - Mağaza ve oyun içi para olacak. Para hem oynayarak kazanılacak hem gerçek parayla satın alınacak.

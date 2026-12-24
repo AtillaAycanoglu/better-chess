@@ -7,6 +7,7 @@ mod nav;
 mod screens;
 mod theme;
 mod ui;
+mod window;
 
 use art::Art;
 use macroquad::prelude::*;
@@ -21,7 +22,7 @@ fn window_conf() -> Conf {
     Conf {
         window_title: "Better Chess".to_owned(),
         window_width: ui::WIDTH as i32,
-        window_height: (ui::BOTTOM - ui::TOP) as i32,
+        window_height: (ui::BOTTOM - window::BAR) as i32,
         // The game is never fullscreen, so the window cannot be maximised.
         window_resizable: false,
         fullscreen: false,
@@ -42,7 +43,9 @@ enum View {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    let mut ui = Ui::new();
+    // First, so the system's bar is gone before anything slow happens.
+    let mut frame = window::Frame::new();
+    let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
     let art = Art::new();
     let mut setup = MatchSetup::default();
     let mut loadout = Loadout::default();
@@ -71,6 +74,7 @@ async fn main() {
             }
             None => {}
         }
+        frame.draw(&mut ui, &art);
         ui.end_frame();
         next_frame().await;
     }

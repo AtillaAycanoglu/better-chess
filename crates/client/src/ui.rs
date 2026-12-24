@@ -1,15 +1,15 @@
 //! Drawing and input in design coordinates.
 //!
-//! The design is 1280x720 with a 36 px window bar on top. The operating system
-//! draws the real window bar, so the window shows y 36 to 720. A camera maps
-//! that area to the window: every coordinate in the client, macroquad's own
-//! draw calls included, is a design coordinate.
+//! The design is 1280x720 with a 36 px window bar on top. Where the game draws
+//! that bar itself (see `window.rs`), the window shows all of it. Elsewhere the
+//! system draws a bar and the window shows y 36 to 720. A camera maps that area
+//! to the window: every coordinate in the client, macroquad's own draw calls
+//! included, is a design coordinate.
 
 use crate::theme;
 use macroquad::prelude::*;
 
 pub const WIDTH: f32 = 1280.0;
-pub const TOP: f32 = 36.0;
 pub const BOTTOM: f32 = 720.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +36,8 @@ const SLANT: f32 = 0.25;
 const CAP_HEIGHT: f32 = 0.7;
 
 pub struct Ui {
+    /// First visible y: 0 with our own window bar, otherwise its height.
+    top: f32,
     fonts: [Font; 5],
     pub mouse: Vec2,
     /// The left button went down this frame.
@@ -49,13 +51,14 @@ pub struct Ui {
 }
 
 impl Ui {
-    pub fn new() -> Ui {
+    pub fn new(top: f32) -> Ui {
         let font = |bytes: &[u8]| {
             let mut font = load_ttf_font_from_bytes(bytes).expect("the built-in font is valid");
             font.set_filter(FilterMode::Linear);
             font
         };
         Ui {
+            top,
             fonts: [
                 font(include_bytes!("../assets/fonts/SairaCondensed-Medium.ttf")),
                 font(include_bytes!("../assets/fonts/SairaCondensed-SemiBold.ttf")),
@@ -79,7 +82,7 @@ impl Ui {
         self.scale = screen_width() / WIDTH;
         self.mouse = vec2(
             mouse_position().0 / screen_width() * WIDTH,
-            TOP + mouse_position().1 / screen_height() * (BOTTOM - TOP),
+            self.top + mouse_position().1 / screen_height() * (BOTTOM - self.top),
         );
         self.pressed = is_mouse_button_pressed(MouseButton::Left);
         self.released = is_mouse_button_released(MouseButton::Left);
@@ -99,8 +102,8 @@ impl Ui {
     /// Moves everything drawn from now on by `shift`. Pass zero to undo.
     pub fn set_camera(&self, shift: Vec2) {
         set_camera(&Camera2D {
-            target: vec2(WIDTH / 2.0, (TOP + BOTTOM) / 2.0) - shift,
-            zoom: vec2(2.0 / WIDTH, 2.0 / (BOTTOM - TOP)),
+            target: vec2(WIDTH / 2.0, (self.top + BOTTOM) / 2.0) - shift,
+            zoom: vec2(2.0 / WIDTH, 2.0 / (BOTTOM - self.top)),
             ..Default::default()
         });
     }

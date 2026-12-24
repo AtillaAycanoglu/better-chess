@@ -9,3 +9,10 @@ chess-core.workspace = true
 chess-ai.workspace = true
 macroquad = "0.4.16"
 resvg = { version = "0.51", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
