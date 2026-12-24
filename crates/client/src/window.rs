@@ -1,7 +1,8 @@
 //! The game's own window bar.
 //!
 //! macroquad always asks for a window with the system's title bar. On Windows
-//! that bar is taken off right after the start and the game draws its own. On
+//! that bar is taken off before the window is shown and the game draws its own.
+//! The window also waits above the screen until it has something to show. On
 //! other systems the system's bar stays, and `Frame::is_custom` is false.
 
 use crate::art::Art;
@@ -14,20 +15,44 @@ use macroquad::prelude::*;
 pub const BAR: f32 = 36.0;
 const BUTTON: f32 = 46.0;
 
+/// Frames to draw before the window comes onto the screen. miniquad notices the
+/// new size only after the first one, and the second is the first good one. The
+/// third gives the system time to take it over.
+const HIDDEN_FRAMES: u32 = 3;
+
+/// Keeps the window that macroquad is about to create out of sight until
+/// `Frame::draw` has drawn a few frames. Call it before macroquad starts.
+pub fn hide_until_drawn() {
+    system::catch_window();
+}
+
 pub struct Frame {
     custom: bool,
     /// While the bar is dragged: from the window's corner to the mouse, in
     /// screen pixels.
     grab: Option<(i32, i32)>,
+    hidden: Option<Hidden>,
+}
+
+/// The window is still above the screen.
+struct Hidden {
+    size: (u32, u32),
+    frames_left: u32,
 }
 
 impl Frame {
     /// Takes off the system's bar and gives the window its size, like
-    /// `set_size`.
-    pub fn new((width, height): (u32, u32)) -> Frame {
+    /// `set_size`. Without the system's bar the window stays out of sight until
+    /// `draw` has been called for a few frames.
+    pub fn new(size: (u32, u32)) -> Frame {
         let custom = system::remove_bar();
-        set_size(width, height);
-        Frame { custom, grab: None }
+        if custom {
+            system::set_hidden_size(size.0 as f32, size.1 as f32);
+        } else {
+            set_size(size.0, size.1);
+        }
+        let hidden = custom.then_some(Hidden { size, frames_left: HIDDEN_FRAMES });
+        Frame { custom, grab: None, hidden }
     }
 
     /// Whether the game draws the bar itself.
@@ -40,6 +65,7 @@ impl Frame {
         if !self.custom {
             return;
         }
+        self.reveal();
         ui.fill(Rect::new(0.0, 0.0, WIDTH, BAR), theme::WINDOW_BAR);
         // The two sides of the arena, cut by the same slash as the big art.
         let slash = |x: f32, width: f32, color| {
@@ -83,6 +109,18 @@ impl Frame {
             system::move_to_mouse(offset);
         }
     }
+
+    /// Brings the window onto the screen once enough frames are drawn.
+    fn reveal(&mut self) {
+        let Some(hidden) = &mut self.hidden else { return };
+        if hidden.frames_left > 0 {
+            hidden.frames_left -= 1;
+        } else {
+            let (width, height) = hidden.size;
+            self.hidden = None;
+            set_size(width, height);
+        }
+    }
 }
 
 /// Resizes the window around the middle of the screen. The size counts the
@@ -107,18 +145,65 @@ fn button(ui: &Ui, area: Rect, lit: Color) -> Color {
 #[cfg(windows)]
 mod system {
     use macroquad::miniquad;
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicPtr, Ordering};
     use windows_sys::core::BOOL;
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    /// Far above every monitor. Only the height differs from the final place.
+    /// Unlike a hidden window, one up here keeps the frames drawn into it.
+    const ABOVE_SCREEN: i32 = -32000;
+
+    /// The hook of `catch_window`, while it waits.
+    static HOOK: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    /// Without the hook the game still works, but the system's bar flashes up.
+    pub fn catch_window() {
+        // SAFETY: the hook is only for this thread and `on_create` is a
+        // function of this program, so it stays valid.
+        let hook = unsafe {
+            SetWindowsHookExW(WH_CBT, Some(on_create), std::ptr::null_mut(), GetCurrentThreadId())
+        };
+        HOOK.store(hook, Ordering::Relaxed);
+    }
+
+    /// miniquad creates the game's window, then a helper window, and only then
+    /// shows the first. So the helper is the sign that the game's window is
+    /// complete and still invisible.
+    unsafe extern "system" fn on_create(code: i32, new: WPARAM, info: LPARAM) -> LRESULT {
+        if code == HCBT_CREATEWND as i32 && class_name(new as HWND) == "MINIQUADMSGWND" {
+            let hook = HOOK.swap(std::ptr::null_mut(), Ordering::Relaxed);
+            // SAFETY: a hook may remove itself, it is freed after this call.
+            unsafe { UnhookWindowsHookEx(hook) };
+            if remove_bar() {
+                move_above_screen();
+            }
+        }
+        // SAFETY: passes on what the system gave us.
+        unsafe { CallNextHookEx(std::ptr::null_mut(), code, new, info) }
+    }
+
+    fn move_above_screen() {
+        let Some(window) = window() else { return };
+        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        // SAFETY: plain call on our own window.
+        unsafe { SetWindowPos(window, std::ptr::null_mut(), 0, ABOVE_SCREEN, 0, 0, flags) };
+    }
+
+    fn class_name(window: HWND) -> String {
+        let mut name = [0u16; 32];
+        // SAFETY: `name` is a valid buffer of the given length.
+        let length = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) };
+        String::from_utf16_lossy(&name[..length as usize])
+    }
 
     /// miniquad keeps the window handle to itself, so look it up: it is this
     /// thread's only window of that class.
     fn window() -> Option<HWND> {
         unsafe extern "system" fn check(window: HWND, found: LPARAM) -> BOOL {
-            let mut name = [0u16; 32];
-            let length = GetClassNameW(window, name.as_mut_ptr(), name.len() as i32);
-            if String::from_utf16_lossy(&name[..length as usize]) != "MINIQUADAPP" {
+            if class_name(window) != "MINIQUADAPP" {
                 return 1;
             }
             *(found as *mut HWND) = window;
@@ -134,28 +219,68 @@ mod system {
         let Some(window) = window() else { return false };
         // The two buttons' flags keep the taskbar menu and minimizing by a
         // click on the taskbar.
-        let style =
-            WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_SYSMENU | WS_MINIMIZEBOX;
+        let style = WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_SYSMENU | WS_MINIMIZEBOX;
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
         // SAFETY: plain calls on our own window.
-        unsafe { SetWindowLongPtrW(window, GWL_STYLE, style as i32 as isize) != 0 }
+        unsafe {
+            // Whether the window is shown or minimized is part of the style.
+            let state = GetWindowLongPtrW(window, GWL_STYLE) as u32 & (WS_VISIBLE | WS_MINIMIZE);
+            let old = SetWindowLongPtrW(window, GWL_STYLE, (style | state) as i32 as isize);
+            SetWindowPos(window, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+            old != 0
+        }
     }
 
     pub fn set_size(width: f32, height: f32) {
+        place(width, height, None);
+    }
+
+    /// The same size as `set_size`, but above the screen.
+    pub fn set_hidden_size(width: f32, height: f32) {
+        place(width, height, Some(ABOVE_SCREEN));
+    }
+
+    fn place(width: f32, height: f32, top: Option<i32>) {
         let Some(window) = window() else { return };
-        let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: `area` is a valid RECT to write to.
-        if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) } == 0 {
-            return;
-        }
+        let area = work_area();
         let (room_x, room_y) = ((area.right - area.left) as f32, (area.bottom - area.top) as f32);
         let scale =
             miniquad::window::dpi_scale().min(room_x * 0.9 / width).min(room_y * 0.9 / height);
         let (w, h) = ((width * scale) as i32, (height * scale) as i32);
         let x = area.left + (room_x as i32 - w) / 2;
-        let y = area.top + (room_y as i32 - h) / 2;
-        let flags = SWP_NOZORDER | SWP_FRAMECHANGED;
+        let y = top.unwrap_or(area.top + (room_y as i32 - h) / 2);
         // SAFETY: plain call on our own window.
-        unsafe { SetWindowPos(window, std::ptr::null_mut(), x, y, w, h, flags) };
+        if unsafe { IsIconic(window) } == 0 {
+            // SAFETY: plain call on our own window.
+            unsafe { SetWindowPos(window, std::ptr::null_mut(), x, y, w, h, SWP_NOZORDER) };
+            return;
+        }
+        // A minimized window cannot be moved, only the place it comes back to.
+        // That one is counted from the corner of the work area.
+        let (left, top) = (x - area.left, y - area.top);
+        let place = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            showCmd: SW_SHOWMINNOACTIVE as u32,
+            rcNormalPosition: RECT { left, top, right: left + w, bottom: top + h },
+            ..Default::default()
+        };
+        // SAFETY: `place` is valid and knows its own length.
+        unsafe { SetWindowPlacement(window, &place) };
+    }
+
+    /// The main screen without the taskbar.
+    fn work_area() -> RECT {
+        let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: `area` is a valid RECT to write to.
+        if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) } == 0 {
+            // Giving up here could leave the window above the screen.
+            // SAFETY: plain calls without pointers.
+            unsafe {
+                area.right = GetSystemMetrics(SM_CXSCREEN);
+                area.bottom = GetSystemMetrics(SM_CYSCREEN);
+            }
+        }
+        area
     }
 
     fn mouse() -> Option<POINT> {
@@ -191,9 +316,13 @@ mod system {
 /// Elsewhere the system's own bar stays, so there is nothing to do.
 #[cfg(not(windows))]
 mod system {
+    pub fn catch_window() {}
+
     pub fn remove_bar() -> bool {
         false
     }
+
+    pub fn set_hidden_size(_: f32, _: f32) {}
 
     pub fn set_size(width: f32, height: f32) {
         // The system adds its own bar, so leave ours out.

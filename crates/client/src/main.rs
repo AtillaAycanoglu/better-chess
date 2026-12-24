@@ -25,6 +25,8 @@ use sounds::Sound;
 use ui::Ui;
 
 fn window_conf() -> Conf {
+    // Here because macroquad asks for this right before it creates the window.
+    window::hide_until_drawn();
     Conf {
         window_title: "Better Chess".to_owned(),
         window_width: ui::WIDTH as i32,
@@ -51,7 +53,6 @@ enum View {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    // First, so the system's bar is gone before anything slow happens.
     let mut profile = Profile::load();
     let mut frame = window::Frame::new(WINDOW_SIZES[profile.settings.window_size]);
     let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
