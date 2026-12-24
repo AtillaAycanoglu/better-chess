@@ -1,9 +1,11 @@
 pub mod collection;
 pub mod computer;
 pub mod home;
+pub mod loading;
 pub mod match_screen;
 pub mod result;
 pub mod settings;
+pub mod welcome;
 
 use crate::history::Rival;
 use chess_ai::Level;

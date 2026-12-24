@@ -110,7 +110,7 @@ pub struct MatchScreen {
 
 impl MatchScreen {
     pub fn new(profile: &Profile) -> MatchScreen {
-        let Profile { settings, loadout, setup } = *profile;
+        let Profile { settings, loadout, setup, .. } = *profile;
         let player = match setup.side {
             SideChoice::White => Side::White,
             SideChoice::Black => Side::Black,
