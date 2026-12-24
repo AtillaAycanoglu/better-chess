@@ -275,9 +275,7 @@ impl Board {
         };
         let mut push = |to: Square| {
             if to.rank() == last_rank {
-                moves.extend(
-                    PieceKind::PROMOTIONS.map(|k| Move { from, to, promotion: Some(k) }),
-                );
+                moves.extend(PieceKind::PROMOTIONS.map(|k| Move { from, to, promotion: Some(k) }));
             } else {
                 moves.push(Move::new(from, to));
             }

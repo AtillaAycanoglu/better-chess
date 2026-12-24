@@ -56,7 +56,7 @@ pub fn rays(cx: f32, cy: f32, length: f32, count: usize, width: f32) -> String {
         let ((x1, y1), (x2, y2)) = (p(a), p(a + width));
         let _ = write!(
             out,
-            r##"<path d="M{cx} {cy}L{x1:.1} {y1:.1}L{x2:.1} {y2:.1}z" fill="#F4F2FF" opacity=".07"/>"##
+            r##"<path d="M{cx} {cy}L{x1:.1} {y1:.1}L{x2:.1} {y2:.1}z" fill="#F4F2FF" fill-opacity=".07"/>"##
         );
     }
     out

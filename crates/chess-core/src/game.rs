@@ -2,10 +2,16 @@ use crate::{Board, Color, Move, Piece, PieceKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    Checkmate { winner: Color },
-    Resignation { winner: Color },
+    Checkmate {
+        winner: Color,
+    },
+    Resignation {
+        winner: Color,
+    },
     /// The other side ran out of time.
-    TimeOut { winner: Color },
+    TimeOut {
+        winner: Color,
+    },
     Agreement,
     Stalemate,
     InsufficientMaterial,
@@ -114,10 +120,8 @@ impl Game {
     pub fn time_out(&mut self, loser: Color) {
         if self.outcome.is_none() {
             let winner = loser.other();
-            let can_win = self
-                .board()
-                .pieces()
-                .any(|(_, p)| p.color == winner && p.kind != PieceKind::King);
+            let can_win =
+                self.board().pieces().any(|(_, p)| p.color == winner && p.kind != PieceKind::King);
             self.outcome = Some(if can_win {
                 Outcome::TimeOut { winner }
             } else {

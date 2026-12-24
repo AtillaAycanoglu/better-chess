@@ -1,14 +1,263 @@
 use super::Screen;
-use crate::{art::Art, nav, ui::Ui};
+use crate::art::{self, Art};
+use crate::nav;
+use crate::theme::{self, fade, hex};
+use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
+use chess_core::PieceKind;
+use macroquad::prelude::*;
+use std::f32::consts::TAU;
 
-pub struct Home {}
+/// Top of the big picture, right under the navigation bar.
+pub(super) const HERO_TOP: f32 = 108.0;
+const HERO_BOTTOM: f32 = 558.0;
+const SIDEBAR_X: f32 = 1040.0;
+
+/// Triangles thrown up by the clash: x, y of the three corners inside the
+/// picture, then the colour (0 white, 1 ice, 2 red).
+#[rustfmt::skip]
+const CHIPS: [i16; 46 * 7] = [
+    659, 146, 646, 144, 648, 137, 2, 600, 329, 585, 334, 582, 325, 0, 565, 139, 553, 134, 556,
+    128, 0, 472, 561, 479, 566, 476, 569, 1, 526, 459, 536, 484, 522, 489, 1, 665, 34, 683, 53,
+    672, 63, 0, 604, 85, 588, 118, 570, 108, 1, 639, -8, 648, 6, 640, 11, 1, 422, 517, 442,
+    501, 451, 512, 0, 603, 128, 602, 144, 593, 143, 0, 580, 31, 602, 21, 607, 33, 1, 602, 96,
+    574, 91, 577, 76, 0, 487, 372, 508, 379, 504, 390, 0, 515, 546, 504, 544, 505, 538, 0, 499,
+    163, 490, 170, 487, 165, 1, 504, 269, 509, 276, 505, 279, 1, 545, 438, 530, 446, 526, 437,
+    2, 486, 493, 508, 519, 493, 530, 0, 609, 182, 615, 172, 621, 176, 0, 653, 201, 645, 200,
+    645, 196, 0, 631, 226, 652, 211, 659, 223, 0, 388, 258, 374, 257, 375, 249, 0, 369, 436,
+    396, 437, 395, 452, 0, 501, 187, 499, 195, 494, 194, 1, 366, 482, 359, 460, 371, 457, 2,
+    646, 299, 657, 291, 662, 298, 2, 491, 511, 486, 496, 494, 494, 0, 514, 479, 510, 459, 521,
+    458, 1, 677, 48, 702, 19, 717, 33, 0, 528, 305, 523, 295, 528, 293, 0, 535, 182, 530, 209,
+    516, 206, 0, 442, 415, 438, 387, 453, 385, 2, 613, 548, 639, 575, 624, 589, 0, 650, 216,
+    654, 242, 640, 244, 1, 546, 391, 573, 396, 570, 411, 2, 514, 557, 500, 560, 499, 552, 0,
+    664, -17, 666, 15, 648, 16, 0, 538, 356, 520, 327, 536, 317, 1, 384, 501, 413, 480, 424,
+    497, 0, 574, 22, 599, 14, 603, 27, 1, 554, 361, 585, 358, 586, 375, 0, 648, 185, 630, 181,
+    633, 171, 2, 579, 230, 593, 225, 595, 233, 2, 568, 51, 578, 56, 574, 62, 1, 471, 318, 440,
+    312, 444, 295, 0, 557, 386, 590, 372, 597, 391, 0,
+];
+
+pub struct Home {
+    king: Giant,
+    knight: Giant,
+    queen: Giant,
+    rook: Giant,
+    opened: f64,
+}
 
 impl Home {
     pub fn new() -> Home {
-        Home {}
+        Home {
+            king: Giant::new(PieceKind::King),
+            knight: Giant::new(PieceKind::Knight),
+            queen: Giant::new(PieceKind::Queen),
+            rook: Giant::new(PieceKind::Rook),
+            opened: get_time(),
+        }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, _art: &Art) -> Option<Screen> {
-        nav::nav_bar(ui, Some(nav::Tab::Home))
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art) -> Option<Screen> {
+        self.draw_hero(ui);
+        ui.text_mid("YOUR MOVE", 32.0, 500.0, 84.0, Weight::BlackItalic, theme::TEXT, Align::Left);
+        draw_sidebar(ui);
+
+        let mut next = nav::nav_bar(ui, Some(nav::Tab::Home));
+        if mode_card(ui, art, 32.0, PieceKind::Rook, "COMPUTER", "Pick a level", true) {
+            next = Some(Screen::Computer);
+        }
+        for (x, icon, name, note) in [
+            (284.0, PieceKind::Bishop, "FRIEND", "Invite on Steam"),
+            (536.0, PieceKind::Knight, "ONLINE", "Find an opponent"),
+        ] {
+            if mode_card(ui, art, x, icon, name, note, false) {
+                ui.toast("Coming later");
+            }
+        }
+        if ui.primary_button(Rect::new(788.0, 576.0, 220.0, 104.0), "PLAY", 52.0) {
+            next = Some(Screen::Computer);
+        }
+        next
     }
+
+    fn draw_hero(&self, ui: &Ui) {
+        let hero = Rect::new(0.0, HERO_TOP, SIDEBAR_X, HERO_BOTTOM - HERO_TOP);
+        let at = |x: f32, y: f32| vec2(x, HERO_TOP + y);
+        ui.fill(hero, theme::RED_SIDE);
+        let blue = [at(640.0, 0.0), at(1040.0, 0.0), at(1040.0, 612.0), at(475.0, 612.0)];
+        ui.polygon(&blue, theme::BLUE_SIDE);
+        draw_rays(at(560.0, 250.0));
+
+        // The two sides rush at each other, the ones behind a little less.
+        let slide = slide_in(self.opened);
+        let near = vec2(slide, 0.0);
+        let far = near * 0.4;
+        self.queen.draw(at(-60.0, 40.0) - far, 4.6, &RED_FAR, EVERYWHERE);
+        self.rook.draw(at(700.0, 60.0) + far, 4.4, &BLUE_FAR, EVERYWHERE);
+        self.king.draw(at(120.0, -10.0) - near, 5.6, &RED_NEAR, EVERYWHERE);
+        self.knight.draw(at(500.0, 20.0) + near, 5.4, &BLUE_NEAR, EVERYWHERE);
+        let slash = [at(652.0, 0.0), at(632.0, 0.0), at(455.0, 612.0), at(500.0, 612.0)];
+        ui.polygon(&slash, theme::TEXT);
+        draw_chips(ui);
+
+        // Whatever sticks out of the picture is covered here and by the bars.
+        ui.fill(Rect::new(0.0, HERO_BOTTOM, SIDEBAR_X, BOTTOM - HERO_BOTTOM), theme::BACKGROUND);
+    }
+}
+
+fn draw_chips(ui: &Ui) {
+    let time = get_time() as f32;
+    for (i, chip) in CHIPS.chunks_exact(7).enumerate() {
+        // Every chip floats on its own small, slow ellipse.
+        let phase = i as f32 * 2.4;
+        let speed = 0.35 + (i % 5) as f32 * 0.07;
+        let drift = vec2(3.0 * (time * speed + phase).sin(), 5.0 * (time * speed + phase).cos());
+        let corner =
+            |n: usize| vec2(f32::from(chip[2 * n]), HERO_TOP + f32::from(chip[2 * n + 1])) + drift;
+        let color = [theme::TEXT, theme::ICE, theme::RED][chip[6] as usize];
+        ui.polygon(&[corner(0), corner(1), corner(2)], color);
+    }
+}
+
+fn draw_sidebar(ui: &Ui) {
+    let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, BOTTOM - HERO_TOP);
+    ui.fill(area, theme::SIDEBAR);
+    let x = SIDEBAR_X + 20.0;
+    ui.text_mid("FRIENDS", x, 143.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
+    for (line, y) in [("Friends will appear here once", 174.0), ("Steam is connected.", 196.0)] {
+        ui.text_mid(line, x, y, 16.0, Weight::Medium, theme::FAINT, Align::Left);
+    }
+}
+
+/// Modes that do not exist yet are drawn dimmed. Returns whether it was clicked.
+fn mode_card(
+    ui: &mut Ui,
+    art: &Art,
+    x: f32,
+    icon: PieceKind,
+    name: &str,
+    note: &str,
+    ready: bool,
+) -> bool {
+    let area = Rect::new(x, 576.0, 240.0, 104.0);
+    let hover = ui.hover(area);
+    let (back, border, tint, alpha) = match (ready, hover) {
+        (true, false) => (theme::SELECTED, theme::ICE, theme::ICE, 1.0),
+        (true, true) => (hex(0x193865), theme::ICE, theme::ICE, 1.0),
+        (false, false) => (theme::PANEL, theme::PANEL_BORDER, theme::FAINT, 0.6),
+        (false, true) => (theme::OPTION, theme::BUTTON_BORDER, theme::FAINT, 0.6),
+    };
+    ui.fill(area, back);
+    ui.border(area, 2.0, border);
+    art.icon(icon, x + 20.0, 602.0, 52.0, fade(tint, alpha));
+    let left = x + 86.0;
+    let (text, muted) = (fade(theme::TEXT, alpha), fade(theme::MUTED, alpha));
+    ui.text_mid(name, left, 615.4, 26.0, Weight::ExtraBold, text, Align::Left);
+    ui.text_mid(note, left, 642.3, 16.0, Weight::Medium, muted, Align::Left);
+    ui.click(area)
+}
+
+// ---------- Parts of the big pictures, also used by the computer screen.
+
+/// How far a silhouette still is from its place, for one that started to
+/// slide in at `since`.
+pub(super) fn slide_in(since: f64) -> f32 {
+    let left = 1.0 - ((get_time() - since) as f32 / 0.3).min(1.0);
+    36.0 * left.powi(3)
+}
+
+/// Faint rays spreading from a point, well past the picture's edges.
+pub(super) fn draw_rays(center: Vec2) {
+    let end = |angle: f32| center + 1100.0 * Vec2::from_angle(angle);
+    for i in 0..22 {
+        let angle = i as f32 * TAU / 22.0;
+        draw_triangle(center, end(angle), end(angle + 0.07), fade(theme::TEXT, 0.07));
+    }
+}
+
+/// Colours of a giant piece.
+pub(super) struct Look {
+    fill: Color,
+    /// The edge that shows on the left and top.
+    rim: Color,
+    /// The knight's eye.
+    eye: Color,
+}
+
+pub(super) const RED_FAR: Look =
+    Look { fill: hex(0x3A0A22), rim: hex(0x8C1A40), eye: theme::RED_SIDE };
+pub(super) const RED_NEAR: Look = Look { fill: hex(0x14060F), rim: theme::RED, eye: theme::RED };
+pub(super) const BLUE_FAR: Look =
+    Look { fill: theme::BLUE_DARK, rim: hex(0x22609E), eye: theme::BLUE_SIDE };
+pub(super) const BLUE_NEAR: Look =
+    Look { fill: theme::TEXT, rim: theme::ICE, eye: theme::BLUE_SIDE };
+
+/// The part of the plane where `x * a + y * b + c >= 0`, as (a, b, c).
+pub(super) type HalfPlane = Vec3;
+pub(super) const EVERYWHERE: HalfPlane = Vec3::Z;
+
+/// A giant piece. One white texture serves every size and colour.
+pub(super) struct Giant {
+    texture: Texture2D,
+    knight: bool,
+}
+
+impl Giant {
+    /// The part of the 100x100 piece box that the texture covers.
+    const CROP: Rect = Rect { x: 14.0, y: 6.0, w: 72.0, h: 84.0 };
+    /// Design units per piece unit in the texture. `art::render` doubles the
+    /// pixels, so this stays sharp at the largest size in use, 5.6.
+    const SCALE: f32 = 4.0;
+
+    pub fn new(kind: PieceKind) -> Giant {
+        let (crop, scale) = (Self::CROP, Self::SCALE);
+        let view = Rect::new(crop.x * scale, crop.y * scale, crop.w * scale, crop.h * scale);
+        let shapes = art::piece_shapes(kind, "#fff");
+        // The almost invisible backdrop keeps empty pixels white instead of
+        // black, which would show as a dark line around the piece.
+        let svg = format!(
+            r##"<g transform="scale({scale})" fill="#fff"><rect width="100" height="100" opacity=".004"/>{shapes}</g>"##
+        );
+        Giant { texture: art::render(view, &svg), knight: kind == PieceKind::Knight }
+    }
+
+    /// Draws the piece with its 100x100 box at `at`, only inside `clip`.
+    pub fn draw(&self, at: Vec2, scale: f32, look: &Look, clip: HalfPlane) {
+        self.layer(at - vec2(1.8, 1.0) * scale, scale, look.rim, clip);
+        self.layer(at, scale, look.fill, clip);
+        let eye = at + vec2(46.0, 32.0) * scale;
+        if self.knight && clip.dot(eye.extend(1.0)) >= 0.0 {
+            draw_poly(eye.x, eye.y, 48, 3.0 * scale, 0.0, look.eye);
+        }
+    }
+
+    fn layer(&self, at: Vec2, scale: f32, color: Color, clip: HalfPlane) {
+        let crop = Self::CROP;
+        let size = crop.size() * scale;
+        let origin = at + crop.point() * scale;
+        let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .map(|(u, v)| origin + vec2(u, v) * size);
+        let vertices: Vec<Vertex> = clip_polygon(&corners, clip)
+            .into_iter()
+            .map(|p| {
+                let uv = (p - origin) / size;
+                Vertex::new(p.x, p.y, 0.0, uv.x, uv.y, color)
+            })
+            .collect();
+        let indices = (2..vertices.len() as u16).flat_map(|i| [0, i - 1, i]).collect();
+        draw_mesh(&Mesh { vertices, indices, texture: Some(self.texture.clone()) });
+    }
+}
+
+/// The part of a convex polygon that lies in `clip`.
+fn clip_polygon(points: &[Vec2], clip: HalfPlane) -> Vec<Vec2> {
+    let mut out = Vec::with_capacity(points.len() + 1);
+    for (i, &a) in points.iter().enumerate() {
+        let b = points[(i + 1) % points.len()];
+        let (da, db) = (clip.dot(a.extend(1.0)), clip.dot(b.extend(1.0)));
+        if da >= 0.0 {
+            out.push(a);
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            out.push(a.lerp(b, da / (da - db)));
+        }
+    }
+    out
 }

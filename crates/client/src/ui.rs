@@ -145,6 +145,7 @@ impl Ui {
     }
 
     /// Draws `text` with its baseline at `y`.
+    #[allow(clippy::too_many_arguments)]
     pub fn text(
         &self,
         text: &str,
@@ -184,6 +185,7 @@ impl Ui {
     }
 
     /// Like [`Ui::text`], with the capitals centred vertically on `cy`.
+    #[allow(clippy::too_many_arguments)]
     pub fn text_mid(
         &self,
         text: &str,

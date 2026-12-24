@@ -20,10 +20,7 @@ fn check(fen: &str, expected: &[u64]) {
 
 #[test]
 fn start_position() {
-    check(
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-        &[20, 400, 8_902, 197_281],
-    );
+    check("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &[20, 400, 8_902, 197_281]);
 }
 
 #[test]
@@ -41,10 +38,7 @@ fn endgame_en_passant_pins() {
 
 #[test]
 fn promotions() {
-    check(
-        "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
-        &[6, 264, 9_467],
-    );
+    check("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", &[6, 264, 9_467]);
 }
 
 #[test]

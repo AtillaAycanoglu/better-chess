@@ -13,7 +13,6 @@ pub enum Screen {
     Computer,
     Collection,
     Match,
-    Result,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -48,12 +48,8 @@ impl PieceKind {
     ];
 
     /// The pieces a pawn may promote to, most useful first.
-    pub const PROMOTIONS: [PieceKind; 4] = [
-        PieceKind::Queen,
-        PieceKind::Rook,
-        PieceKind::Bishop,
-        PieceKind::Knight,
-    ];
+    pub const PROMOTIONS: [PieceKind; 4] =
+        [PieceKind::Queen, PieceKind::Rook, PieceKind::Bishop, PieceKind::Knight];
 
     pub const fn index(self) -> usize {
         self as usize
@@ -160,7 +156,9 @@ impl Move {
         }
         let promotion = match s[4..].chars().next() {
             None => None,
-            Some(c) => Some(PieceKind::from_letter(c).filter(|k| PieceKind::PROMOTIONS.contains(k))?),
+            Some(c) => {
+                Some(PieceKind::from_letter(c).filter(|k| PieceKind::PROMOTIONS.contains(k))?)
+            }
         };
         Some(Move { from: Square::parse(&s[..2])?, to: Square::parse(&s[2..4])?, promotion })
     }

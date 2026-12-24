@@ -69,8 +69,7 @@ async fn main() {
             Some(Screen::Match) => {
                 view = View::Match(Box::new(MatchScreen::new(setup, loadout)));
             }
-            // Only a finished match opens the result screen.
-            Some(Screen::Result) | None => {}
+            None => {}
         }
         ui.end_frame();
         next_frame().await;
