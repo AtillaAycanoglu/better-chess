@@ -1,0 +1,274 @@
+//! Drawing and input in design coordinates.
+//!
+//! The design is 1280x720 with a 36 px window bar on top. The operating system
+//! draws the real window bar, so the window shows y 36 to 720. A camera maps
+//! that area to the window: every coordinate in the client, macroquad's own
+//! draw calls included, is a design coordinate.
+
+use crate::theme;
+use macroquad::prelude::*;
+
+pub const WIDTH: f32 = 1280.0;
+pub const TOP: f32 = 36.0;
+pub const BOTTOM: f32 = 720.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    Medium,
+    SemiBold,
+    Bold,
+    ExtraBold,
+    Black,
+    /// Black, slanted: titles and main buttons.
+    BlackItalic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// Slant of `BlackItalic`, the same as browsers use for a synthetic italic.
+const SLANT: f32 = 0.25;
+/// Height of capital letters relative to the font size.
+const CAP_HEIGHT: f32 = 0.7;
+
+pub struct Ui {
+    fonts: [Font; 5],
+    pub mouse: Vec2,
+    /// The left button went down this frame.
+    pub pressed: bool,
+    pub released: bool,
+    pub down: bool,
+    /// Design units to window units.
+    scale: f32,
+    pointer: bool,
+    toast: Option<(String, f32)>,
+}
+
+impl Ui {
+    pub fn new() -> Ui {
+        let font = |bytes: &[u8]| {
+            let mut font = load_ttf_font_from_bytes(bytes).expect("the built-in font is valid");
+            font.set_filter(FilterMode::Linear);
+            font
+        };
+        Ui {
+            fonts: [
+                font(include_bytes!("../assets/fonts/SairaCondensed-Medium.ttf")),
+                font(include_bytes!("../assets/fonts/SairaCondensed-SemiBold.ttf")),
+                font(include_bytes!("../assets/fonts/SairaCondensed-Bold.ttf")),
+                font(include_bytes!("../assets/fonts/SairaCondensed-ExtraBold.ttf")),
+                font(include_bytes!("../assets/fonts/SairaCondensed-Black.ttf")),
+            ],
+            mouse: Vec2::ZERO,
+            pressed: false,
+            released: false,
+            down: false,
+            scale: 1.0,
+            pointer: false,
+            toast: None,
+        }
+    }
+
+    pub fn begin_frame(&mut self) {
+        clear_background(theme::BACKGROUND);
+        self.set_camera(Vec2::ZERO);
+        self.scale = screen_width() / WIDTH;
+        self.mouse = vec2(
+            mouse_position().0 / screen_width() * WIDTH,
+            TOP + mouse_position().1 / screen_height() * (BOTTOM - TOP),
+        );
+        self.pressed = is_mouse_button_pressed(MouseButton::Left);
+        self.released = is_mouse_button_released(MouseButton::Left);
+        self.down = is_mouse_button_down(MouseButton::Left);
+        self.pointer = false;
+    }
+
+    pub fn end_frame(&mut self) {
+        self.draw_toast();
+        miniquad::window::set_mouse_cursor(if self.pointer {
+            miniquad::CursorIcon::Pointer
+        } else {
+            miniquad::CursorIcon::Default
+        });
+    }
+
+    /// Moves everything drawn from now on by `shift`. Pass zero to undo.
+    pub fn set_camera(&self, shift: Vec2) {
+        set_camera(&Camera2D {
+            target: vec2(WIDTH / 2.0, (TOP + BOTTOM) / 2.0) - shift,
+            zoom: vec2(2.0 / WIDTH, 2.0 / (BOTTOM - TOP)),
+            ..Default::default()
+        });
+    }
+
+    pub fn hover(&self, area: Rect) -> bool {
+        area.contains(self.mouse)
+    }
+
+    /// Whether `area` was clicked this frame. Also shows the hand cursor.
+    pub fn click(&mut self, area: Rect) -> bool {
+        let hover = self.hover(area);
+        self.pointer |= hover;
+        hover && self.pressed
+    }
+
+    /// Shows the hand cursor this frame.
+    pub fn show_pointer(&mut self) {
+        self.pointer = true;
+    }
+
+    /// Shows a short message at the bottom of the window.
+    pub fn toast(&mut self, message: impl Into<String>) {
+        self.toast = Some((message.into(), 2.2));
+    }
+
+    fn font(&self, weight: Weight) -> &Font {
+        &self.fonts[match weight {
+            Weight::Medium => 0,
+            Weight::SemiBold => 1,
+            Weight::Bold => 2,
+            Weight::ExtraBold => 3,
+            Weight::Black | Weight::BlackItalic => 4,
+        }]
+    }
+
+    fn font_size(&self, size: f32) -> u16 {
+        (size * self.scale).round().max(1.0) as u16
+    }
+
+    pub fn text_width(&self, text: &str, size: f32, weight: Weight) -> f32 {
+        measure_text(text, Some(self.font(weight)), self.font_size(size), 1.0 / self.scale).width
+    }
+
+    /// Draws `text` with its baseline at `y`.
+    pub fn text(
+        &self,
+        text: &str,
+        x: f32,
+        y: f32,
+        size: f32,
+        weight: Weight,
+        color: Color,
+        align: Align,
+    ) {
+        let left = match align {
+            Align::Left => x,
+            Align::Center => x - self.text_width(text, size, weight) / 2.0,
+            Align::Right => x - self.text_width(text, size, weight),
+        };
+        let params = TextParams {
+            font: Some(self.font(weight)),
+            font_size: self.font_size(size),
+            font_scale: 1.0 / self.scale,
+            color,
+            ..Default::default()
+        };
+        if weight != Weight::BlackItalic {
+            draw_text_ex(text, left, y, params);
+            return;
+        }
+        // x' = x + SLANT * (y - y')
+        let shear = Mat4::from_cols(
+            Vec4::X,
+            vec4(-SLANT, 1.0, 0.0, 0.0),
+            Vec4::Z,
+            vec4(SLANT * y, 0.0, 0.0, 1.0),
+        );
+        self.with_matrix(shear, || {
+            draw_text_ex(text, left, y, params);
+        });
+    }
+
+    /// Like [`Ui::text`], with the capitals centred vertically on `cy`.
+    pub fn text_mid(
+        &self,
+        text: &str,
+        x: f32,
+        cy: f32,
+        size: f32,
+        weight: Weight,
+        color: Color,
+        align: Align,
+    ) {
+        // Centre a slanted word by its middle instead of its feet.
+        let x = if weight == Weight::BlackItalic && align == Align::Center {
+            x - SLANT * CAP_HEIGHT * size / 2.0
+        } else {
+            x
+        };
+        self.text(text, x, cy + CAP_HEIGHT * size / 2.0, size, weight, color, align);
+    }
+
+    /// Runs `draw` with an extra transform.
+    pub fn with_matrix(&self, matrix: Mat4, draw: impl FnOnce()) {
+        // SAFETY: the client draws from one thread, and the reference is not
+        // held while `draw` runs.
+        unsafe { get_internal_gl() }.quad_gl.push_model_matrix(matrix);
+        draw();
+        unsafe { get_internal_gl() }.quad_gl.pop_model_matrix();
+    }
+
+    pub fn fill(&self, area: Rect, color: Color) {
+        draw_rectangle(area.x, area.y, area.w, area.h, color);
+    }
+
+    /// A border of `width` drawn inside `area`.
+    pub fn border(&self, area: Rect, width: f32, color: Color) {
+        let Rect { x, y, w, h } = area;
+        draw_rectangle(x, y, w, width, color);
+        draw_rectangle(x, y + h - width, w, width, color);
+        draw_rectangle(x, y + width, width, h - 2.0 * width, color);
+        draw_rectangle(x + w - width, y + width, width, h - 2.0 * width, color);
+    }
+
+    /// Fills a convex polygon.
+    pub fn polygon(&self, points: &[Vec2], color: Color) {
+        for i in 2..points.len() {
+            draw_triangle(points[0], points[i - 1], points[i], color);
+        }
+    }
+
+    /// The red main button. Returns whether it was clicked.
+    pub fn primary_button(&mut self, area: Rect, label: &str, size: f32) -> bool {
+        let color = if self.hover(area) { theme::hex(0xFF5A72) } else { theme::RED };
+        self.fill(area, color);
+        let c = area.center();
+        self.text_mid(label, c.x, c.y, size, Weight::BlackItalic, theme::ON_RED, Align::Center);
+        self.click(area)
+    }
+
+    /// A dark button with a border. Returns whether it was clicked.
+    pub fn secondary_button(&mut self, area: Rect, label: &str, size: f32) -> bool {
+        let hover = self.hover(area);
+        self.fill(area, theme::PANEL);
+        self.border(area, 2.0, if hover { theme::ICE } else { theme::BUTTON_BORDER });
+        let c = area.center();
+        self.text_mid(label, c.x, c.y, size, Weight::ExtraBold, theme::TEXT, Align::Center);
+        self.click(area)
+    }
+
+    fn draw_toast(&mut self) {
+        let Some((message, left)) = self.toast.take() else { return };
+        let alpha = (left / 0.3).min(1.0);
+        let width = self.text_width(&message, 21.0, Weight::Bold) + 48.0;
+        let area = Rect::new((WIDTH - width) / 2.0, BOTTOM - 84.0, width, 48.0);
+        self.fill(area, theme::fade(theme::TEXT, alpha));
+        self.text_mid(
+            &message,
+            WIDTH / 2.0,
+            area.center().y,
+            21.0,
+            Weight::Bold,
+            theme::fade(theme::ON_RED, alpha),
+            Align::Center,
+        );
+        let left = left - get_frame_time();
+        if left > 0.0 {
+            self.toast = Some((message, left));
+        }
+    }
+}
