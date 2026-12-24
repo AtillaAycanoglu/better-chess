@@ -6,24 +6,31 @@ mod audio;
 mod effects;
 mod history;
 mod nav;
+// The screens for playing online will use the rest.
+#[allow(dead_code)]
 mod net;
+mod preview;
 mod screens;
 mod settings;
 mod theme;
 mod ui;
+mod wardrobe;
 mod window;
 
 use art::Art;
 use audio::Audio;
 use history::{FinishedMatch, History};
 use macroquad::prelude::*;
+use net::Net;
 use screens::{
-    collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    result::ResultScreen, settings::SettingsScreen, Screen,
+    collection::Collection, computer::Computer, crowns::Crowns, home::Home,
+    match_screen::MatchScreen, result::ResultScreen, settings::SettingsScreen, store::Store,
+    Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
 use ui::Ui;
+use wardrobe::Wardrobe;
 
 fn window_conf() -> Conf {
     Conf {
@@ -45,6 +52,8 @@ enum View {
     Computer(Computer),
     Collection(Collection),
     Settings(Box<SettingsScreen>),
+    Store(Box<Store>),
+    Crowns(Crowns),
     /// The match and, once it is over, what goes to the result screen.
     Match(Box<MatchScreen>, Option<Box<FinishedMatch>>),
     Result(ResultScreen, Box<FinishedMatch>),
@@ -60,16 +69,32 @@ async fn main() {
     let mut audio = Audio::new();
     let mut saved = profile;
     let mut history = History::load();
-    let mut view = first_view(&profile);
+    let mut net = Net::new(protocol::Profile::default());
+    let mut wardrobe = Wardrobe::load(&net);
+    let mut view = first_view(&profile, &wardrobe);
 
     loop {
         ui.begin_frame();
+        net.update();
+        wardrobe.update(&net, &mut ui);
+        while let Some(event) = net.next_event() {
+            wardrobe.hear(&event, &mut ui);
+        }
+        // What the player sees: the saved looks, without those not owned.
+        let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..profile };
         let next = match &mut view {
-            View::Home(s) => s.frame(&mut ui, &art),
-            View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
-            View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
-            View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
-            View::Result(s, done) => s.frame(&mut ui, &art, done),
+            View::Home(s) => s.frame(&mut ui, &art, &net),
+            View::Computer(s) => s.frame(&mut ui, &art, &net, &mut profile.setup),
+            View::Collection(s) => s.frame(&mut ui, &art, &net, &wardrobe, &mut profile.loadout),
+            View::Settings(s) => {
+                let mut edited = dressed;
+                let next = s.frame(&mut ui, &art, &net, &mut edited);
+                profile = Profile { loadout: profile.loadout, ..edited };
+                next
+            }
+            View::Store(s) => s.frame(&mut ui, &art, &mut net, &mut wardrobe, &mut profile.loadout),
+            View::Crowns(s) => s.frame(&mut ui, &mut net, &mut wardrobe),
+            View::Result(s, done) => s.frame(&mut ui, &art, &net, done),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
                     // Saved at once, in case the game is closed during the ending.
@@ -92,11 +117,16 @@ async fn main() {
             Some(Screen::Computer) => view = View::Computer(Computer::new()),
             Some(Screen::Collection) => view = View::Collection(Collection::new()),
             Some(Screen::Match) => {
-                view = View::Match(Box::new(MatchScreen::new(&profile)), None);
+                view = View::Match(Box::new(MatchScreen::new(&dressed)), None);
             }
             Some(Screen::Settings) => {
-                view = View::Settings(Box::new(SettingsScreen::new(&profile)));
+                view = View::Settings(Box::new(SettingsScreen::new(&dressed)));
             }
+            Some(Screen::Store(item)) => {
+                let store = Store::new(item, &wardrobe, &profile.loadout);
+                view = View::Store(Box::new(store));
+            }
+            Some(Screen::Crowns(item)) => view = View::Crowns(Crowns::new(item)),
             None => {}
         }
         // Not in the middle of dragging a slider.
@@ -124,8 +154,11 @@ async fn main() {
 }
 
 /// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
-fn first_view(profile: &Profile) -> View {
+/// `computer`, `collection`, `settings`, `store`, `crowns`, `match`, `victory`,
+/// `defeat` or `draw`.
+fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
+    #[cfg(debug_assertions)]
+    let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..*profile };
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
         use chess_core::{Color, Game, Move};
@@ -145,14 +178,19 @@ fn first_view(profile: &Profile) -> View {
         match name.as_str() {
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
-            "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
-            "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
+            "match" => return View::Match(Box::new(MatchScreen::new(&dressed)), None),
+            "settings" => return View::Settings(Box::new(SettingsScreen::new(&dressed))),
+            "store" => {
+                let store = Store::new(None, wardrobe, &profile.loadout);
+                return View::Store(Box::new(store));
+            }
+            "crowns" => return View::Crowns(Crowns::new(None)),
             "victory" => return done(mate, Color::White),
             "defeat" => return done(mate, Color::Black),
             "draw" => return done("e2e4 e7e5", Color::White),
             _ => {}
         }
     }
-    let _ = profile;
+    let _ = (profile, wardrobe);
     View::Home(Home::new())
 }

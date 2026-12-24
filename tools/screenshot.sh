@@ -5,7 +5,8 @@
 #
 #   tools/screenshot.sh <screen> <output prefix> [step ...]
 #
-# Screens: home computer collection settings match victory defeat draw
+# Screens: home computer collection settings store crowns match victory defeat draw
+# BC_SERVER=ws://127.0.0.1:7878 connects the game to a running server.
 # Steps:   move X Y | click X Y | wait SECONDS | snap NAME
 #          X and Y are design coordinates (1280x720, visible from y 36)
 #

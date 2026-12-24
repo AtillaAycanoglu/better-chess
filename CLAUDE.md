@@ -20,7 +20,7 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`.
 
 ## Kod yapısı
 
@@ -33,6 +33,9 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
   - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar
+  - `net.rs`: sunucu bağlantısı ve sunucunun söyledikleri. Sunucu adresi `BC_SERVER` ile verilir
+  - `wardrobe.rs`: hangi görünümlerin takılabileceği ve süren satın alma
+  - `preview.rs`: koleksiyon ve mağazadaki örnek tahta
   - `window.rs`: pencere şeridi, sürükleme, boyut. Boyut için `window::set_size` kullan
   - `ui.rs`: yazı, düğme, fare. `art.rs`: SVG'den taş ve resim üretir
   - `theme.rs`: bütün renkler, taş takımları ve tahtalar. `effects.rs`: hamle efektleri

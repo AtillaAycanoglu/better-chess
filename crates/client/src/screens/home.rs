@@ -1,6 +1,7 @@
 use super::Screen;
 use crate::art::{self, Art};
 use crate::nav;
+use crate::net::Net;
 use crate::theme::{self, fade, hex};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
 use chess_core::PieceKind;
@@ -54,12 +55,12 @@ impl Home {
         }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art) -> Option<Screen> {
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
         self.draw_hero(ui);
         ui.text_mid("YOUR MOVE", 32.0, 500.0, 84.0, Weight::BlackItalic, theme::TEXT, Align::Left);
         draw_sidebar(ui);
 
-        let mut next = nav::nav_bar(ui, Some(nav::Tab::Home));
+        let mut next = nav::nav_bar(ui, net, Some(nav::Tab::Home));
         if mode_card(ui, art, 32.0, PieceKind::Rook, "COMPUTER", "Pick a level", true) {
             next = Some(Screen::Computer);
         }

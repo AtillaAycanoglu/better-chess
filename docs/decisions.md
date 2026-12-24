@@ -34,7 +34,11 @@
 - **Kendi kurallarımız ve yapay zekâmız:** Oyun satılacak. Hazır seçeneklerin güçlüleri GPL lisanslı ve
   oyunun kodunu da açmayı gerektirirdi.
 - **Resimler kodda SVG:** `resvg` açılışta dokuya çeviriyor. Renk ve şekil dosya düzenlemeden değişiyor.
-- **Prototipte Crowns gösterilmiyor:** Gerçek bir bakiye yok, sahte sayı göstermek yanıltıcı olurdu.
+- **Crowns yalnızca sunucudan gelen bakiye varken gösteriliyor:** Sahte sayı göstermek yanıltıcı olurdu.
+  Bağlantı koparsa son bilinen sayı soluk duruyor.
+- **Sahip olunanlar diskte de tutuluyor (`owned.txt`):** Alınan görünümler bağlantı yokken de çalışsın diye.
+  Dosyayı değiştiren yalnızca kendi ekranındaki görünümü değiştirir. Alınmamış bir seçim silinmez,
+  yerine o türün ücretsiz ürünü gösterilir.
 - **Sesler kodla üretiliyor:** Hazır kayıt kullanılmadığı için lisans sorunu yok. Müzik ve ses düzeyleri öneri.
 - **Ayar dosyası düz metin:** Her satır bir ayar. Bozuk ya da eksik satır yalnızca kendi ayarını varsayılana döndürür.
 - **Yazı tipi Saira Condensed:** SIL Open Font License, lisansı oyunla birlikte dağıtılmalı.

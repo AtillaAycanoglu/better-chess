@@ -1,13 +1,16 @@
 pub mod collection;
 pub mod computer;
+pub mod crowns;
 pub mod home;
 pub mod match_screen;
 pub mod result;
 pub mod settings;
+pub mod store;
 
 use crate::history::Rival;
 use chess_ai::Level;
 use chess_core::Color;
+use protocol::Item;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -16,6 +19,10 @@ pub enum Screen {
     Collection,
     Match,
     Settings,
+    /// Opens at an item, if one is given.
+    Store(Option<&'static Item>),
+    /// Get Crowns, for buying the item if one is given.
+    Crowns(Option<&'static Item>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
