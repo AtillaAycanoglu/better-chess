@@ -161,35 +161,75 @@ pub struct MatchOver {
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ClientMessage {
     /// Must come first.
-    Hello { version: u32, auth: Auth, profile: Profile },
-    SetProfile { profile: Profile },
+    Hello {
+        version: u32,
+        auth: Auth,
+        profile: Profile,
+    },
+    SetProfile {
+        profile: Profile,
+    },
     Ping,
 
     /// Look for a stranger. Replaces an earlier search.
-    Search { minutes: u32 },
+    Search {
+        minutes: u32,
+    },
     StopSearch,
 
-    AddFriend { code: String },
-    AnswerFriend { player: PlayerId, accept: bool },
-    RemoveFriend { player: PlayerId },
+    AddFriend {
+        code: String,
+    },
+    AnswerFriend {
+        player: PlayerId,
+        accept: bool,
+    },
+    RemoveFriend {
+        player: PlayerId,
+    },
     /// Replaces an earlier invite of yours.
-    Invite { friend: PlayerId, minutes: u32, side: SideWish },
+    Invite {
+        friend: PlayerId,
+        minutes: u32,
+        side: SideWish,
+    },
     CancelInvite,
-    AnswerInvite { from: PlayerId, accept: bool },
+    AnswerInvite {
+        from: PlayerId,
+        accept: bool,
+    },
 
     /// `ply` is the number of moves played before this one.
-    Move { id: MatchId, ply: u32, uci: String },
+    Move {
+        id: MatchId,
+        ply: u32,
+        uci: String,
+    },
     /// Offers a draw, or accepts the rival's offer.
-    OfferDraw { id: MatchId },
-    DeclineDraw { id: MatchId },
-    Resign { id: MatchId },
+    OfferDraw {
+        id: MatchId,
+    },
+    DeclineDraw {
+        id: MatchId,
+    },
+    Resign {
+        id: MatchId,
+    },
     /// After the end: asks for another match with sides swapped, or accepts.
-    Rematch { id: MatchId },
+    Rematch {
+        id: MatchId,
+    },
     /// You left the result screen, so a rematch is off.
-    LeaveMatch { id: MatchId },
+    LeaveMatch {
+        id: MatchId,
+    },
 
-    Buy { item: String },
-    BuyPack { pack: String },
+    Buy {
+        item: String,
+    },
+    BuyPack {
+        pack: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,56 +276,111 @@ pub enum InviteEnd {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ServerMessage {
-    /// Answers `Hello`. `Friends` follows, and `MatchStarted` if a match is
-    /// still running.
+    /// Answers `Hello`. `Friends` follows, and `MatchStarted` if there is a
+    /// match to return to, with `MatchOver` after it if it has ended meanwhile.
     Welcome {
         token: String,
         account: Account,
+        /// The match to return to.
+        playing: Option<MatchId>,
         /// Whether `BuyPack` can work.
         payments: bool,
     },
     /// The server closes the connection after this.
-    Refused { why: Refusal },
-    Problem { problem: Problem },
+    Refused {
+        why: Refusal,
+    },
+    Problem {
+        problem: Problem,
+    },
     Pong,
 
     /// Your account after any change.
-    Account { account: Account },
+    Account {
+        account: Account,
+    },
     /// Everybody on your list, and those who asked to be on it.
-    Friends { friends: Vec<Friend>, requests: Vec<PlayerCard> },
+    Friends {
+        friends: Vec<Friend>,
+        requests: Vec<PlayerCard>,
+    },
     /// The request was sent. The friend appears once they accept.
-    FriendRequested { name: String },
+    FriendRequested {
+        name: String,
+    },
 
-    Searching { minutes: u32 },
+    Searching {
+        minutes: u32,
+    },
     SearchStopped,
-    InviteSent { friend: PlayerId, minutes: u32, side: SideWish },
+    InviteSent {
+        friend: PlayerId,
+        minutes: u32,
+        side: SideWish,
+    },
     /// Your invite ended without a match.
-    InviteEnded { friend: PlayerId, why: InviteEnd },
+    InviteEnded {
+        friend: PlayerId,
+        why: InviteEnd,
+    },
     /// `side` is the one the friend wants.
-    Invited { from: PlayerCard, minutes: u32, side: SideWish },
+    Invited {
+        from: PlayerCard,
+        minutes: u32,
+        side: SideWish,
+    },
     /// An invite you got is gone.
-    InviteGone { from: PlayerId },
+    InviteGone {
+        from: PlayerId,
+    },
 
     /// A new match, or the one you were in when the connection was lost.
-    MatchStarted { state: MatchState },
+    MatchStarted {
+        state: MatchState,
+    },
     /// A move of either side, yours included.
-    Moved { id: MatchId, ply: u32, uci: String, clocks: [u32; 2] },
+    Moved {
+        id: MatchId,
+        ply: u32,
+        uci: String,
+        clocks: [u32; 2],
+    },
     /// Your move was not accepted. Continue from this state.
-    Resync { state: MatchState },
-    DrawOffered { id: MatchId, by: Side },
-    DrawDeclined { id: MatchId },
+    Resync {
+        state: MatchState,
+    },
+    DrawOffered {
+        id: MatchId,
+        by: Side,
+    },
+    DrawDeclined {
+        id: MatchId,
+    },
     /// The rival's connection was lost or is back.
-    RivalConnection { id: MatchId, connected: bool },
-    MatchOver { over: MatchOver },
+    RivalConnection {
+        id: MatchId,
+        connected: bool,
+    },
+    MatchOver {
+        over: MatchOver,
+    },
     /// The rival wants another match.
-    RematchOffered { id: MatchId },
+    RematchOffered {
+        id: MatchId,
+    },
     /// The rival left, so there will be no rematch.
-    RematchOff { id: MatchId },
+    RematchOff {
+        id: MatchId,
+    },
 
     /// The item is yours. `Account` follows.
-    Bought { item: String },
+    Bought {
+        item: String,
+    },
     /// The Crowns were added. `Account` follows.
-    PackBought { crowns: u32 },
+    PackBought {
+        crowns: u32,
+    },
 }
 
 impl ClientMessage {

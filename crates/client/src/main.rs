@@ -6,6 +6,7 @@ mod audio;
 mod effects;
 mod history;
 mod nav;
+mod net;
 mod screens;
 mod settings;
 mod theme;
