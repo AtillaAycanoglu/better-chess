@@ -4,8 +4,10 @@
 mod art;
 mod audio;
 mod effects;
+mod emblems;
 mod history;
 mod nav;
+mod player;
 mod screens;
 mod settings;
 mod theme;
@@ -16,9 +18,10 @@ use art::Art;
 use audio::Audio;
 use history::{FinishedMatch, History};
 use macroquad::prelude::*;
+use player::{News, Player};
 use screens::{
     collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    result::ResultScreen, settings::SettingsScreen, Screen,
+    profile::ProfileScreen, result::ResultScreen, settings::SettingsScreen, Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -44,9 +47,10 @@ enum View {
     Computer(Computer),
     Collection(Collection),
     Settings(Box<SettingsScreen>),
+    Profile(Box<ProfileScreen>),
     /// The match and, once it is over, what goes to the result screen.
-    Match(Box<MatchScreen>, Option<Box<FinishedMatch>>),
-    Result(ResultScreen, Box<FinishedMatch>),
+    Match(Box<MatchScreen>, Option<Box<(FinishedMatch, News)>>),
+    Result(ResultScreen, Box<(FinishedMatch, News)>),
 }
 
 #[macroquad::main(window_conf)]
@@ -59,6 +63,7 @@ async fn main() {
     let mut audio = Audio::new();
     let mut saved = profile;
     let mut history = History::load();
+    let mut player = load_player(&history);
     let mut view = first_view(&profile);
 
     loop {
@@ -68,7 +73,8 @@ async fn main() {
             View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
             View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
             View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
-            View::Result(s, done) => s.frame(&mut ui, &art, done),
+            View::Profile(s) => s.frame(&mut ui, &art, &mut player),
+            View::Result(s, done) => s.frame(&mut ui, &art, &done.0, &done.1),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
                     // Saved at once, in case the game is closed during the ending.
@@ -76,7 +82,8 @@ async fn main() {
                         eprintln!("could not save the match: {error}");
                         ui.toast("This match could not be saved");
                     }
-                    *finished = Some(Box::new(done));
+                    let news = player.add(&done.record);
+                    *finished = Some(Box::new((done, news)));
                 }
                 if s.is_done() {
                     if let Some(done) = finished.take() {
@@ -96,7 +103,12 @@ async fn main() {
             Some(Screen::Settings) => {
                 view = View::Settings(Box::new(SettingsScreen::new(&profile)));
             }
+            Some(Screen::Profile) => view = View::Profile(Box::new(ProfileScreen::new())),
             None => {}
+        }
+        if let Err(error) = player.save_changes() {
+            eprintln!("could not save the profile: {error}");
+            ui.toast("Your profile could not be saved");
         }
         // Not in the middle of dragging a slider.
         if profile != saved && !ui.down {
@@ -122,6 +134,15 @@ async fn main() {
     }
 }
 
+/// The player, or in debug builds with `BC_SAMPLE` set one with made-up matches.
+fn load_player(history: &History) -> Player {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("BC_SAMPLE").is_some() {
+        return Player::sample();
+    }
+    Player::load(history)
+}
+
 /// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
 /// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
 fn first_view(profile: &Profile) -> View {
@@ -138,13 +159,15 @@ fn first_view(profile: &Profile) -> View {
             }
             let rival = history::Rival::Computer(profile.setup.level);
             let done = FinishedMatch::new(game, player, rival, profile.setup.minutes, 0);
-            View::Result(ResultScreen::new(), Box::new(done))
+            let news = load_player(&History::default()).add(&done.record);
+            View::Result(ResultScreen::new(), Box::new((done, news)))
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
             "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
+            "profile" => return View::Profile(Box::new(ProfileScreen::new())),
             "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
             "victory" => return done(mate, Color::White),
             "defeat" => return done(mate, Color::Black),

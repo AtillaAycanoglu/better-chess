@@ -3,6 +3,7 @@
 use super::{color_name, rival_name, Screen};
 use crate::art::{self, Art};
 use crate::history::FinishedMatch;
+use crate::player::News;
 use crate::ui::{Align, Ui, Weight};
 use crate::{nav, theme};
 use chess_core::{Board, Color as Side, Outcome, PieceKind};
@@ -91,7 +92,13 @@ impl ResultScreen {
     }
 
     /// `Screen::Match` means "play again" with the same setup.
-    pub fn frame(&mut self, ui: &mut Ui, _art: &Art, done: &FinishedMatch) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        _art: &Art,
+        done: &FinishedMatch,
+        _news: &News,
+    ) -> Option<Screen> {
         let scene = self.scene.get_or_insert_with(|| Scene::new(done));
         // Building the scene makes one slow frame; do not skip the motion.
         self.time += get_frame_time().min(1.0 / 30.0);

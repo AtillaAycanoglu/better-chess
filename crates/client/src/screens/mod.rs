@@ -2,6 +2,7 @@ pub mod collection;
 pub mod computer;
 pub mod home;
 pub mod match_screen;
+pub mod profile;
 pub mod result;
 pub mod settings;
 
@@ -16,6 +17,7 @@ pub enum Screen {
     Collection,
     Match,
     Settings,
+    Profile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
