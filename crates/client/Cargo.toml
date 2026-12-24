@@ -7,8 +7,10 @@ publish.workspace = true
 [dependencies]
 chess-core.workspace = true
 chess-ai.workspace = true
+protocol.workspace = true
 sounds.workspace = true
 macroquad = { version = "0.4.16", features = ["audio"] }
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 resvg = { version = "0.51", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
