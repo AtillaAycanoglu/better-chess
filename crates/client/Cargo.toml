@@ -7,7 +7,8 @@ publish.workspace = true
 [dependencies]
 chess-core.workspace = true
 chess-ai.workspace = true
-macroquad = "0.4.16"
+sounds.workspace = true
+macroquad = { version = "0.4.16", features = ["audio"] }
 resvg = { version = "0.51", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

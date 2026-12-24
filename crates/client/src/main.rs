@@ -2,20 +2,24 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod art;
+mod audio;
 mod effects;
 mod nav;
 mod screens;
+mod settings;
 mod theme;
 mod ui;
 mod window;
 
 use art::Art;
+use audio::Audio;
 use macroquad::prelude::*;
 use screens::{
     collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    result::ResultScreen, FinishedMatch, MatchSetup, Screen,
+    result::ResultScreen, settings::SettingsScreen, FinishedMatch, Screen,
 };
-use theme::Loadout;
+use settings::{Profile, WINDOW_SIZES};
+use sounds::Sound;
 use ui::Ui;
 
 fn window_conf() -> Conf {
@@ -37,6 +41,7 @@ enum View {
     Home(Home),
     Computer(Computer),
     Collection(Collection),
+    Settings(Box<SettingsScreen>),
     Match(Box<MatchScreen>),
     Result(ResultScreen, Box<FinishedMatch>),
 }
@@ -44,19 +49,21 @@ enum View {
 #[macroquad::main(window_conf)]
 async fn main() {
     // First, so the system's bar is gone before anything slow happens.
-    let mut frame = window::Frame::new();
+    let mut profile = Profile::load();
+    let mut frame = window::Frame::new(WINDOW_SIZES[profile.settings.window_size]);
     let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
     let art = Art::new();
-    let mut setup = MatchSetup::default();
-    let mut loadout = Loadout::default();
-    let mut view = first_view(setup, loadout);
+    let mut audio = Audio::new();
+    let mut saved = profile;
+    let mut view = first_view(&profile);
 
     loop {
         ui.begin_frame();
         let next = match &mut view {
             View::Home(s) => s.frame(&mut ui, &art),
-            View::Computer(s) => s.frame(&mut ui, &art, &mut setup),
-            View::Collection(s) => s.frame(&mut ui, &art, &mut loadout),
+            View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
+            View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
+            View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
             View::Result(s, done) => s.frame(&mut ui, &art, done),
             View::Match(s) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
@@ -70,19 +77,40 @@ async fn main() {
             Some(Screen::Computer) => view = View::Computer(Computer::new()),
             Some(Screen::Collection) => view = View::Collection(Collection::new()),
             Some(Screen::Match) => {
-                view = View::Match(Box::new(MatchScreen::new(setup, loadout)));
+                view = View::Match(Box::new(MatchScreen::new(&profile)));
+            }
+            Some(Screen::Settings) => {
+                view = View::Settings(Box::new(SettingsScreen::new(&profile)));
             }
             None => {}
         }
+        // Not in the middle of dragging a slider.
+        if profile != saved && !ui.down {
+            let (old, new) = (saved.settings, profile.settings);
+            if old.window_size != new.window_size {
+                let (width, height) = WINDOW_SIZES[new.window_size];
+                window::set_size(width, height);
+            }
+            if old.sounds != new.sounds {
+                // An example of the new volume.
+                ui.play(Sound::Move, 0.0);
+            }
+            saved = profile;
+            if let Err(error) = profile.save() {
+                eprintln!("could not save the settings: {error}");
+                ui.toast("Your settings could not be saved");
+            }
+        }
         frame.draw(&mut ui, &art);
+        audio.update(&mut ui, &profile.settings).await;
         ui.end_frame();
         next_frame().await;
     }
 }
 
 /// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `collection`, `match`, `victory`, `defeat` or `draw`.
-fn first_view(setup: MatchSetup, loadout: Loadout) -> View {
+/// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
+fn first_view(profile: &Profile) -> View {
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
         use chess_core::{Color, Game, Move};
@@ -94,20 +122,21 @@ fn first_view(setup: MatchSetup, loadout: Loadout) -> View {
             if game.outcome().is_none() {
                 game.agree_draw();
             }
-            let done = FinishedMatch { game, player, level: setup.level };
+            let done = FinishedMatch { game, player, level: profile.setup.level };
             View::Result(ResultScreen::new(), Box::new(done))
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
-            "match" => return View::Match(Box::new(MatchScreen::new(setup, loadout))),
+            "match" => return View::Match(Box::new(MatchScreen::new(profile))),
+            "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
             "victory" => return done(mate, Color::White),
             "defeat" => return done(mate, Color::Black),
             "draw" => return done("e2e4 e7e5", Color::White),
             _ => {}
         }
     }
-    let _ = (setup, loadout);
+    let _ = profile;
     View::Home(Home::new())
 }

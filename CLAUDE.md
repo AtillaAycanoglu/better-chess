@@ -20,16 +20,19 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `match`, `victory`, `defeat`, `draw`.
 
 ## Kod yapısı
 
 - `crates/chess-core`: kurallar. `Board` tek bir konum, kopyalanır ve `apply` ile ilerler.
   `Game` bütün maç: hamleler, gösterim (SAN), sonuç. Grafik ve ağ bilmez; ileride sunucu da kullanacak.
 - `crates/chess-ai`: bilgisayar rakibi. `choose_move` ayrı bir iş parçacığında çağrılır, `stop` ile durur.
+- `crates/sounds`: bütün sesleri ve müziği hesaplar, WAV döndürür. Hazır ses dosyası yok.
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
+  - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar
   - `window.rs`: pencere şeridi, sürükleme, boyut. Boyut için `window::set_size` kullan
   - `ui.rs`: yazı, düğme, fare. `art.rs`: SVG'den taş ve resim üretir
   - `theme.rs`: bütün renkler, taş takımları ve tahtalar. `effects.rs`: hamle efektleri
