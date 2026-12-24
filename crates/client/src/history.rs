@@ -172,8 +172,6 @@ fn parse_outcome(text: &str) -> Option<Outcome> {
     }
 }
 
-// Read by the Matches screen.
-#[allow(dead_code)]
 impl MatchRecord {
     /// `Some(true)` when the player won, `None` for a draw.
     pub fn won(&self) -> Option<bool> {
@@ -254,7 +252,6 @@ impl History {
     }
 
     /// Oldest first.
-    #[allow(dead_code)]
     pub fn records(&self) -> &[MatchRecord] {
         &self.records
     }

@@ -75,6 +75,9 @@ impl Default for Settings {
 /// Everything that is kept between runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Profile {
+    /// Whether the player has said how well they play. Until then the Welcome
+    /// screen asks at every start.
+    pub answered: bool,
     pub settings: Settings,
     pub loadout: Loadout,
     pub setup: MatchSetup,
@@ -129,7 +132,7 @@ fn pick_volume(text: &str, target: &mut u8) {
 impl Profile {
     fn parse(text: &str) -> Profile {
         let mut profile = Profile::default();
-        let Profile { settings: s, loadout, setup, online } = &mut profile;
+        let Profile { answered, settings: s, loadout, setup, online } = &mut profile;
         for line in text.lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             let value = value.trim();
@@ -137,7 +140,12 @@ impl Profile {
                 "window-size" => pick(&SIZE_NAMES, value, &mut s.window_size),
                 "music-volume" => pick_volume(value, &mut s.music),
                 "sound-volume" => pick_volume(value, &mut s.sounds),
-                "skill" => pick(&SKILLS, value, &mut s.skill),
+                // Older versions always wrote this line, so their players are
+                // not asked and keep the rival they had picked.
+                "skill" => {
+                    *answered = SKILLS.iter().any(|(name, _)| *name == value);
+                    pick(&SKILLS, value, &mut s.skill);
+                }
                 "move-effects" => pick(&EFFECT_LEVELS, value, &mut s.effects),
                 "screen-shake" => pick(&SWITCH, value, &mut s.screen_shake),
                 "legal-moves" => pick(&SWITCH, value, &mut s.legal_moves),
@@ -164,12 +172,14 @@ impl Profile {
     }
 
     fn to_text(self) -> String {
-        let Profile { settings: s, loadout, setup, online } = self;
+        let Profile { answered, settings: s, loadout, setup, online } = self;
+        // Written only once it is a real answer, not the default.
+        let skill = if answered { name_of(&SKILLS, s.skill) } else { String::new() };
         [
             ("window-size", name_of(&SIZE_NAMES, s.window_size)),
             ("music-volume", s.music.to_string()),
             ("sound-volume", s.sounds.to_string()),
-            ("skill", name_of(&SKILLS, s.skill)),
+            ("skill", skill),
             ("move-effects", name_of(&EFFECT_LEVELS, s.effects)),
             ("screen-shake", name_of(&SWITCH, s.screen_shake)),
             ("legal-moves", name_of(&SWITCH, s.legal_moves)),
@@ -184,8 +194,10 @@ impl Profile {
             ("online-minutes", name_of(&ONLINE_TIMES, online.minutes)),
             ("friend-side", name_of(&WISHES, online.side)),
         ]
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
         .map(|(name, value)| format!("{name} = {value}\n"))
-        .concat()
+        .collect()
     }
 
     /// The saved profile, or the defaults on the first run.
@@ -229,6 +241,7 @@ mod tests {
 
     fn changed() -> Profile {
         Profile {
+            answered: true,
             settings: Settings {
                 window_size: 2,
                 music: 0,
@@ -263,6 +276,26 @@ mod tests {
         expected.settings.screen_shake = false;
         expected.loadout.board = 1;
         assert_eq!(profile, expected);
+    }
+
+    #[test]
+    fn asks_for_the_skill_until_it_is_answered() {
+        // The first run, before and after something else was saved.
+        assert!(!Profile::parse("").answered);
+        assert!(!Profile::parse(&Profile::default().to_text()).answered);
+        assert!(!Profile::parse("skill = grandmaster").answered);
+
+        // Even when the answer is the same as the default.
+        let answered = Profile { answered: true, ..Profile::default() };
+        assert_ne!(answered, Profile::default());
+        assert_eq!(Profile::parse(&answered.to_text()), answered);
+    }
+
+    #[test]
+    fn a_file_from_before_the_question_counts_as_an_answer() {
+        let old = Profile::parse("music-volume = 10\nskill = rules\nrival = king\n");
+        assert!(old.answered);
+        assert_eq!((old.settings.music, old.setup.level), (10, Level::King));
     }
 
     #[test]

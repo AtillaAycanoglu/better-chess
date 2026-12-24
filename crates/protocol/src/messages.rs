@@ -484,7 +484,7 @@ mod tests {
         let json = serde_json::to_string(&card).unwrap();
         assert_eq!(serde_json::from_str::<PlayerCard>(&json).unwrap(), card);
 
-        let set = |name: &str| format!(r#"{{"type":"set-identity","identity":"{name}\\tking"}}"#);
+        let set = |name: &str| format!(r#"{{"type":"set-identity","identity":"{name}\tking"}}"#);
         let name = |text: &str| match ClientMessage::from_json(&set(text)) {
             Some(ClientMessage::SetIdentity { identity }) => identity.name.to_string(),
             other => panic!("{other:?}"),

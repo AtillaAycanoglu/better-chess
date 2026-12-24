@@ -22,10 +22,13 @@ pub const SIDEBAR: Color = hex(0x110E20);
 pub const PANEL: Color = hex(0x17142B);
 pub const PANEL_BORDER: Color = hex(0x3A3558);
 pub const BUTTON_BORDER: Color = hex(0x4A4470);
+pub const LINE: Color = hex(0x2A2545);
 pub const OPTION: Color = hex(0x1D1935);
 pub const TEXT: Color = hex(0xF4F2FF);
 pub const MUTED: Color = hex(0xC9C4E0);
 pub const FAINT: Color = hex(0xB4AECF);
+/// Buttons that do nothing right now.
+pub const DISABLED: Color = hex(0x5B5480);
 pub const RED: Color = hex(0xFF3B57);
 pub const ON_RED: Color = hex(0x1A0209);
 pub const RED_SIDE: Color = hex(0x5E1030);
@@ -39,8 +42,6 @@ pub const GREEN: Color = hex(0x8EE6A8);
 pub const AWAY: Color = hex(0x9A94B8);
 pub const GOLD: Color = hex(0xFFC94A);
 pub const GOLD_SHADE: Color = hex(0xD9962B);
-/// Thin lines between things.
-pub const LINE: Color = hex(0x2A2545);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectStyle {

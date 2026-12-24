@@ -146,29 +146,20 @@ impl ResultScreen {
         let picked = nav::nav_bar(ui, net, None);
         let button = |x: f32, w: f32| Rect::new(x, 628.0, w, 76.0);
         if self.over.is_some() {
-            self.rematch_button(ui, net, button(40.0, 580.0));
-            let stranger = matches!(done.record.rival, Rival::Online { .. });
-            let (label, other) = if stranger {
-                ("NEW OPPONENT", Screen::Online)
-            } else {
-                ("CHANGE TIME", Screen::Friend)
-            };
-            if ui.secondary_button(button(636.0, 294.0), label, 26.0) {
-                return Some(other);
-            }
-            if ui.secondary_button(button(946.0, 294.0), "HOME", 26.0) {
-                return Some(Screen::Home);
-            }
-            return picked;
-        }
-        if ui.primary_button(button(40.0, 580.0), "PLAY AGAIN", 40.0) {
+            self.rematch_button(ui, net, button(40.0, 430.0));
+        } else if ui.primary_button(button(40.0, 430.0), "PLAY AGAIN", 40.0) {
             return Some(Screen::Match);
         }
-        if ui.secondary_button(button(636.0, 294.0), "CHANGE RIVAL", 26.0) {
-            return Some(Screen::Computer);
-        }
-        if ui.secondary_button(button(946.0, 294.0), "HOME", 26.0) {
-            return Some(Screen::Home);
+        let other = match done.record.rival {
+            _ if self.over.is_none() => ("CHANGE RIVAL", Screen::Computer),
+            Rival::Online { .. } => ("NEW OPPONENT", Screen::Online),
+            _ => ("CHANGE TIME", Screen::Friend),
+        };
+        let others = [("REVIEW MATCH", Screen::Review), other, ("HOME", Screen::Home)];
+        for (i, (label, screen)) in others.into_iter().enumerate() {
+            if ui.secondary_button(button(486.0 + 256.0 * i as f32, 242.0), label, 26.0) {
+                return Some(screen);
+            }
         }
         picked.or(profile.then_some(Screen::Profile))
     }

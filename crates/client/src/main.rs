@@ -31,8 +31,9 @@ use protocol::{ClientMessage, RECONNECT_SECONDS};
 use ranking::{Identity, Name};
 use screens::{
     collection::Collection, computer::Computer, crowns::Crowns, friend::Friend, home::Home,
-    match_screen::MatchScreen, online::Online, profile::ProfileScreen, result::ResultScreen,
-    settings::SettingsScreen, store::Store, Screen,
+    loading::Loading, match_screen::MatchScreen, matches::Matches, online::Online,
+    profile::ProfileScreen, result::ResultScreen, review::Review, settings::SettingsScreen,
+    store::Store, welcome::Welcome, Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -41,6 +42,8 @@ use unfinished::Unfinished;
 use wardrobe::Wardrobe;
 
 fn window_conf() -> Conf {
+    // Here because macroquad asks for this right before it creates the window.
+    window::hide_until_drawn();
     Conf {
         window_title: "Better Chess".to_owned(),
         window_width: ui::WIDTH as i32,
@@ -56,6 +59,8 @@ fn window_conf() -> Conf {
 
 /// The open screen with its state.
 enum View {
+    Loading(Loading),
+    Welcome(Welcome),
     Home(Home),
     Computer(Computer),
     Friend(Box<Friend>),
@@ -68,16 +73,18 @@ enum View {
     /// The match and, once it is over, what goes to the result screen.
     Match(Box<MatchScreen>, Option<Box<(FinishedMatch, News)>>),
     Result(ResultScreen, Box<(FinishedMatch, News)>),
+    Matches(Box<Matches>),
+    /// The replay, and the list to go back to.
+    Review(Box<Review>, Box<Matches>),
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    // First, so the system's bar is gone before anything slow happens.
     let mut profile = Profile::load();
     let mut frame = window::Frame::new(WINDOW_SIZES[profile.settings.window_size]);
     let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
-    let art = Art::new();
     let mut audio = Audio::new();
+    let mut art = Art::new();
     let mut saved = profile;
     let mut history = History::load();
     let (mut unfinished, left) = Unfinished::open(&history);
@@ -92,7 +99,7 @@ async fn main() {
     let mut net = Net::new(shown_identity(&player));
     let mut notices = Notices::default();
     let mut wardrobe = Wardrobe::load(&net);
-    let mut view = first_view(&profile, &wardrobe);
+    let mut view = View::Loading(Loading::new());
     // Closing goes through this loop. When the player was last warned.
     prevent_quit();
     let mut warned = f64::NEG_INFINITY;
@@ -103,7 +110,9 @@ async fn main() {
         wardrobe.update(&net, &mut ui);
         // What the player sees: the saved looks, without those not owned.
         let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..profile };
-        while let Some(event) = net.next_event() {
+        // Events wait until there are pieces to draw a match with.
+        while !matches!(view, View::Loading(_)) {
+            let Some(event) = net.next_event() else { break };
             if !wardrobe.hear(&event, &mut ui) {
                 react(&event, &mut ui, &net, &dressed, &mut view);
             }
@@ -112,7 +121,7 @@ async fn main() {
             view = other;
         }
         let show_search = !matches!(view, View::Online(_));
-        let show_notices = !matches!(view, View::Match(..));
+        let show_notices = !matches!(view, View::Loading(_) | View::Match(..));
         if show_notices {
             notices.cover(&mut ui, &net, show_search);
         }
@@ -134,6 +143,17 @@ async fn main() {
             View::Result(s, done) => {
                 s.frame(&mut ui, &art, &mut net, &done.0, &done.1, &player.identity)
             }
+            View::Loading(s) => {
+                let stay = cfg!(debug_assertions)
+                    && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
+                if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
+                    view = first_view(&profile, &wardrobe, &history);
+                }
+                None
+            }
+            View::Welcome(s) => s.frame(&mut ui, &mut profile),
+            View::Matches(s) => s.frame(&mut ui, &art, &net, &history, &dressed.loadout),
+            View::Review(s, _) => s.frame(&mut ui, &art),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art, &mut net) {
                     // Saved at once, in case the game is closed during the ending.
@@ -196,6 +216,14 @@ async fn main() {
                 view = View::Store(Box::new(store));
             }
             Some(Screen::Crowns(item)) => view = View::Crowns(Crowns::new(item)),
+            Some(Screen::Matches) => {
+                view = match view {
+                    // As it was left, with the same match picked.
+                    View::Review(_, matches) => View::Matches(matches),
+                    _ => View::Matches(Box::new(Matches::new(&history, None))),
+                };
+            }
+            Some(Screen::Review) => view = review(view, &history, &dressed),
             None => {}
         }
         net.set_identity(shown_identity(&player));
@@ -316,10 +344,29 @@ fn load_player(history: &History) -> Player {
     Player::load(history)
 }
 
-/// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `friend`, `online`, `collection`, `settings`, `store`, `crowns`,
-/// `match`, `victory`, `defeat` or `draw`.
-fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
+/// The replay of the match that `view` is about.
+fn review(view: View, history: &History, profile: &Profile) -> View {
+    let matches = match view {
+        View::Matches(matches) => matches,
+        View::Result(_, done) => {
+            let done = done.0;
+            let matches = Matches::new(history, Some(&done.record));
+            return View::Review(Box::new(Review::new(done, profile)), Box::new(matches));
+        }
+        other => return other,
+    };
+    match matches.picked().cloned() {
+        Some(done) => View::Review(Box::new(Review::new(done, profile)), matches),
+        None => View::Matches(matches),
+    }
+}
+
+/// What follows Loading: Home, or Welcome as long as the player has not answered
+/// it. In debug builds also the screen named by `BC_SCREEN`: `loading` (stays
+/// open), `welcome`, `home`, `computer`, `friend`, `online`, `collection`,
+/// `matches`, `review` (the newest match), `settings`, `profile`, `store`,
+/// `crowns`, `match`, `victory`, `defeat` or `draw`.
+fn first_view(profile: &Profile, wardrobe: &Wardrobe, history: &History) -> View {
     #[cfg(debug_assertions)]
     let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..*profile };
     #[cfg(debug_assertions)]
@@ -340,6 +387,8 @@ fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
+            "welcome" => return View::Welcome(Welcome::new(profile)),
+            "home" => return View::Home(Home::new()),
             "computer" => return View::Computer(Computer::new()),
             "friend" => return View::Friend(Box::new(Friend::new())),
             "online" => return View::Online(Online::new()),
@@ -355,12 +404,24 @@ fn first_view(profile: &Profile, wardrobe: &Wardrobe) -> View {
                 return View::Store(Box::new(store));
             }
             "crowns" => return View::Crowns(Crowns::new(None)),
+            "matches" => return View::Matches(Box::new(Matches::new(history, None))),
+            "review" => {
+                return review(
+                    View::Matches(Box::new(Matches::new(history, None))),
+                    history,
+                    &dressed,
+                );
+            }
             "victory" => return done(mate, Color::White),
             "defeat" => return done(mate, Color::Black),
             "draw" => return done("e2e4 e7e5", Color::White),
             _ => {}
         }
     }
-    let _ = (profile, wardrobe);
-    View::Home(Home::new())
+    let _ = (wardrobe, history);
+    if profile.answered {
+        View::Home(Home::new())
+    } else {
+        View::Welcome(Welcome::new(profile))
+    }
 }

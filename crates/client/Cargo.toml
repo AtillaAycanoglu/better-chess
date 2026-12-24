@@ -13,6 +13,7 @@ ranking.workspace = true
 macroquad = { version = "0.4.16", features = ["audio"] }
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 resvg = { version = "0.51", default-features = false }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [

@@ -110,15 +110,7 @@ fn render_scaled(view: Rect, content: &str, scale: f32) -> Texture2D {
         .expect("the client's own SVG is valid");
     let mut pixmap = tiny_skia::Pixmap::new(w as u32, h as u32).expect("texture size is not zero");
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut pixmap.as_mut());
-    let bytes: Vec<u8> = pixmap
-        .pixels()
-        .iter()
-        .flat_map(|p| {
-            let c = p.demultiply();
-            [c.red(), c.green(), c.blue(), c.alpha()]
-        })
-        .collect();
-    let texture = Texture2D::from_rgba8(w as u16, h as u16, &bytes);
+    let texture = Texture2D::from_rgba8(w as u16, h as u16, &pixmap.take_demultiplied());
     texture.set_filter(FilterMode::Linear);
     texture
 }
@@ -176,7 +168,8 @@ impl PieceSet {
 
 /// Pictures shared by several screens.
 pub struct Art {
-    /// One entry for each of `theme::PIECE_SETS`.
+    /// One entry for each of `theme::PIECE_SETS` once the Loading screen is
+    /// done, empty before that.
     pub piece_sets: Vec<PieceSet>,
     /// White silhouettes cropped like the design's icons, for tinting.
     icons: [Texture2D; 6],
@@ -184,6 +177,8 @@ pub struct Art {
 }
 
 impl Art {
+    /// Makes only the icons, which are quick and which the window bar needs from
+    /// the first frame on. `add_piece_set` makes the rest.
     pub fn new() -> Art {
         let icon = |kind: PieceKind| {
             // Cut the eye out instead of painting it, so any background works.
@@ -196,11 +191,14 @@ impl Art {
                 1.5,
             )
         };
-        Art {
-            piece_sets: theme::PIECE_SETS.iter().map(PieceSet::new).collect(),
-            icons: PieceKind::ALL.map(icon),
-            emblems: Emblems::default(),
-        }
+        Art { piece_sets: Vec::new(), icons: PieceKind::ALL.map(icon), emblems: Emblems::default() }
+    }
+
+    /// Makes the next missing piece set. Returns false when there is none.
+    pub fn add_piece_set(&mut self) -> bool {
+        let Some(skin) = theme::PIECE_SETS.get(self.piece_sets.len()) else { return false };
+        self.piece_sets.push(PieceSet::new(skin));
+        true
     }
 
     /// Draws a one-colour piece icon that fits a `size` square at `x`, `y`.

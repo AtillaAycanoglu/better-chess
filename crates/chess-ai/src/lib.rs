@@ -62,6 +62,15 @@ impl Level {
             style.depth = style.depth.saturating_add(style.depth / 2);
             style.noise /= 2;
         }
+        // Against a king on its own the game is decided. Here a hanging queen or
+        // aimless rook moves would only drag it out to the fifty-move rule.
+        if eval::enemy_is_bare(board) {
+            // Four half-moves show every stalemate and most rook mates.
+            style.depth = style.depth.max(4);
+            // The way to the mate shows in steps of a few centipawns.
+            style.noise = style.noise.min(14);
+            style.careless = 0;
+        }
         style
     }
 }
