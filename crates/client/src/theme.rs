@@ -33,6 +33,10 @@ pub const ICE: Color = hex(0x6FD8FF);
 pub const SELECTED: Color = hex(0x16325A);
 pub const BLUE_SIDE: Color = hex(0x123A6B);
 pub const BLUE_DARK: Color = hex(0x0C2A52);
+/// Friends who are online.
+pub const GREEN: Color = hex(0x8EE6A8);
+/// Friends who are away.
+pub const AWAY: Color = hex(0x9A94B8);
 pub const GOLD: Color = hex(0xFFC94A);
 pub const GOLD_SHADE: Color = hex(0xD9962B);
 /// Thin lines between things.

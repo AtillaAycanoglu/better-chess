@@ -20,7 +20,9 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `home`, `computer`, `friend`, `online`, `collection`, `settings`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`.
+Çevrimiçi oyun için `BC_SERVER=ws://127.0.0.1:7878` ile sunucunun adresi verilir. İki oyuncuyu aynı makinede denerken
+her birine ayrı `XDG_CONFIG_HOME` ver. `BC_NAME` oyuncunun adını değiştirir (yalnızca debug derlemesi).
 
 ## Kod yapısı
 
@@ -31,6 +33,8 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
+  - `net.rs`: sunucu bağlantısı ve sunucunun son söyledikleri. Ekranlar alanlarını okur, `net.send` ile ister
+  - `notices.rs`: sunucudan gelen kısa mesajlar, davet ve arama paneli
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
   - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar
   - `net.rs`: sunucu bağlantısı ve sunucunun söyledikleri. Sunucu adresi `BC_SERVER` ile verilir

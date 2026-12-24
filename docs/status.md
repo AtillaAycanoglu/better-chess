@@ -10,11 +10,15 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.
 - Beş seviyeli bilgisayar rakibi.
-- Ekranlar: Home, Play the computer, Match, Victory / Defeat / Draw, Collection, Settings, Store, Get Crowns.
+- Ekranlar: Home, Play the computer, Play a friend, Play online, Match, Victory / Defeat / Draw, Collection, Settings,
+  Store, Get Crowns.
 - Mağaza: sunucuya bağlıyken Crowns ile görünüm alınıyor, alınanlar takılıyor. Koleksiyonda alınmamış ürünler
   kilitli ve mağazayı açıyor. Paketler yalnızca sunucunun deneme kipinde, ücretsiz deneme olarak alınabiliyor.
   Sunucu adresi olmayan sürümde hiçbir şey satılmıyor, bütün görünümler serbest.
 - Maçta tıklayarak ya da sürükleyerek oynama, saatler, hamle listesi, alınan taşlar, beraberlik teklifi, terk.
+- Çevrimiçi oyun, sunucunun adresi verilmişse: tanımadığın rakip arama, arkadaş kodu, istek ve davet, canlı maç,
+  rövanş, beraberlik teklifi, kopan bağlantıya dönüş, sonuçta Crowns ve puan. Adres derlerken ya da açarken `BC_SERVER`
+  ile verilir. Adres yoksa oyun "Online play is not open yet" der.
 - Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
 - 13 ses ve 80 saniyelik müzik. Hepsini açılışta `crates/sounds` hesaplıyor, hazır kayıt yok.
@@ -29,9 +33,8 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 | --- | --- | --- |
 | Loading, Welcome | [Loading](../design/png/Loading.png), [Welcome](../design/png/Welcome.png) | Welcome başlangıç seviyesini seçtiriyor |
 | Matches | [Matches](../design/png/Matches.png) | Maç geçmişi ve tekrar izleme |
-| Friend, Online | [Friend](../design/png/Friend.png), [Online](../design/png/Online.png) | Steam ve sunucu ister |
 
-Menüde MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" diyor.
+Menüde MATCHES şimdilik "Coming later" diyor.
 
 ## Tasarımdan bilerek ayrılan yerler
 
@@ -41,10 +44,12 @@ Menüde MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" diyor.
 - Sunucusuz sürümde koleksiyonda ve mağazada her şey açık, kilit ve fiyat yok.
 - Mağaza satın almadan önce bir kez soruyor. Crowns paketlerinde fiyat yerine durum yazıyor.
 - Sonuç ekranında Crowns yerine maçın sayıları, REVIEW MATCH yerine CHANGE RIVAL var.
-- Ana ekranda sahte arkadaş listesi yerine Steam bağlanınca dolacağını söyleyen kısa bir yazı var.
+- Steam bağlı olmadığı için Play a friend ekranında Steam arkadaşları yerine arkadaş kodu var.
+- Çevrimiçi rakip bulununca START MATCH'e basılmasa da maç 2,5 saniye sonra kendisi açılıyor.
 
 ## Bilinen eksikler
 
+- Oyuncu adını seçemiyor, sunucu `Player 0042` gibi bir ad veriyor.
 - Sesler ölçülerek yapıldı, henüz kimse dinleyip beğendiğini söylemedi. Ses düzeyleri `crates/sounds/src/effects.rs`
   ve `music.rs` başındaki sabitlerde.
 - Oyun açıkken kulaklık takılıp çıkarılırsa ses yeni aygıta geçmeyebilir, oyunu yeniden açmak gerekir (quad-snd'nin sınırı).
@@ -62,8 +67,8 @@ Menüde MATCHES, ana ekranda FRIEND ve ONLINE şimdilik "Coming later" diyor.
 - Hamle üretimi yayımlanmış perft sayılarıyla aynı.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
-- Sunucu programına gerçek bağlantıyla iki istemci bağlanıp mata kadar oynadı, sunucu yeniden başlayınca hesap durdu.
-  Çok sayıda oyuncuyla ve internet üzerinden denenmedi.
+- Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,
+  kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. İnternet üzerinden denenmedi.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 36/40, Rook-Knight 19/20, Queen-Rook 10/10, King-Queen 6/6.
 

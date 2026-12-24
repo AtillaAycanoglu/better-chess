@@ -155,8 +155,9 @@ impl Wardrobe {
         }
     }
 
-    /// Tells the player how a purchase went.
-    pub fn hear(&mut self, event: &Event, ui: &mut Ui) {
+    /// Tells the player how a purchase went. Returns whether the
+    /// event was about one.
+    pub fn hear(&mut self, event: &Event, ui: &mut Ui) -> bool {
         match event {
             Event::Bought { item } => {
                 let name = item_by_id(item).map_or("It", |item| item.name);
@@ -176,13 +177,14 @@ impl Wardrobe {
                     Problem::PaymentFailed => "The payment did not go through",
                     Problem::InvalidRequest => "The store could not do that",
                     // About something else.
-                    _ => return,
+                    _ => return false,
                 };
                 self.waiting = None;
                 ui.toast_on_top(text);
             }
-            _ => {}
+            _ => return false,
         }
+        true
     }
 }
 
