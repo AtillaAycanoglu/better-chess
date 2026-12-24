@@ -17,8 +17,9 @@ use audio::Audio;
 use history::{FinishedMatch, History};
 use macroquad::prelude::*;
 use screens::{
-    collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    result::ResultScreen, settings::SettingsScreen, Screen,
+    collection::Collection, computer::Computer, home::Home, loading::Loading,
+    match_screen::MatchScreen, result::ResultScreen, settings::SettingsScreen, welcome::Welcome,
+    Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -42,6 +43,8 @@ fn window_conf() -> Conf {
 
 /// The open screen with its state.
 enum View {
+    Loading(Loading),
+    Welcome(Welcome),
     Home(Home),
     Computer(Computer),
     Collection(Collection),
@@ -56,15 +59,24 @@ async fn main() {
     let mut profile = Profile::load();
     let mut frame = window::Frame::new(WINDOW_SIZES[profile.settings.window_size]);
     let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
-    let art = Art::new();
     let mut audio = Audio::new();
+    let mut art = Art::new();
     let mut saved = profile;
     let mut history = History::load();
-    let mut view = first_view(&profile);
+    let mut view = View::Loading(Loading::new());
 
     loop {
         ui.begin_frame();
         let next = match &mut view {
+            View::Loading(s) => {
+                let stay = cfg!(debug_assertions)
+                    && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
+                if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
+                    view = first_view(&profile);
+                }
+                None
+            }
+            View::Welcome(s) => s.frame(&mut ui, &mut profile),
             View::Home(s) => s.frame(&mut ui, &art),
             View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
             View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
@@ -123,8 +135,9 @@ async fn main() {
     }
 }
 
-/// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
+/// What follows Loading: Home, or Welcome as long as the player has not answered
+/// it. In debug builds also the screen named by `BC_SCREEN`: `loading` (stays
+/// open), `welcome`, `home`, `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
 fn first_view(profile: &Profile) -> View {
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
@@ -143,6 +156,8 @@ fn first_view(profile: &Profile) -> View {
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
+            "welcome" => return View::Welcome(Welcome::new(profile)),
+            "home" => return View::Home(Home::new()),
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
             "match" => return View::Match(Box::new(MatchScreen::new(profile)), None),
@@ -153,6 +168,9 @@ fn first_view(profile: &Profile) -> View {
             _ => {}
         }
     }
-    let _ = profile;
-    View::Home(Home::new())
+    if profile.answered {
+        View::Home(Home::new())
+    } else {
+        View::Welcome(Welcome::new(profile))
+    }
 }

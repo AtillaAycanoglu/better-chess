@@ -18,6 +18,8 @@ pub struct Audio {
     /// Finished sounds from the thread that computes them; `None` is the music.
     made: mpsc::Receiver<(Option<Sound>, Vec<u8>)>,
     sounds: Vec<(Sound, audio::Sound)>,
+    /// How many of `Sound::ALL` have come from the thread, playable or not.
+    arrived: usize,
     music: Option<audio::Sound>,
     music_volume: u8,
     /// Sounds to play and the seconds until then.
@@ -35,12 +37,34 @@ impl Audio {
             }
             let _ = send.send((None, sounds::music_wav()));
         });
-        Audio { made, sounds: Vec::new(), music: None, music_volume: 0, waiting: Vec::new() }
+        Audio {
+            made,
+            sounds: Vec::new(),
+            arrived: 0,
+            music: None,
+            music_volume: 0,
+            waiting: Vec::new(),
+        }
+    }
+
+    /// How many of `Sound::ALL` are finished. The music is not counted.
+    pub fn arrived(&self) -> usize {
+        self.arrived
     }
 
     /// Call once per frame.
     pub async fn update(&mut self, ui: &mut Ui, settings: &Settings) {
-        while let Ok((sound, wav)) = self.made.try_recv() {
+        loop {
+            let (sound, wav) = match self.made.try_recv() {
+                Ok(made) => made,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    // Nothing more will come, even if the thread broke down.
+                    self.arrived = Sound::ALL.len();
+                    break;
+                }
+            };
+            self.arrived += usize::from(sound.is_some());
             let Ok(loaded) = audio::load_sound_from_bytes(&wav).await else { continue };
             match sound {
                 Some(sound) => self.sounds.push((sound, loaded)),

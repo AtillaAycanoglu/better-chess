@@ -85,6 +85,7 @@ impl SettingsScreen {
         ];
         if let Some(skill) = choice(ui, LEFT, 600.0, skills, settings.skill) {
             settings.skill = skill;
+            profile.answered = true;
             profile.setup.level = skill.rival();
         }
         note(ui, skill_note(settings.skill), LEFT, 672.0, Align::Left);
