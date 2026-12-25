@@ -579,6 +579,23 @@ fn forget_requests(tx: &Transaction, a: PlayerId, b: PlayerId) -> Result<usize> 
 }
 
 #[cfg(test)]
+impl Db {
+    /// The balance must always be what the ledger says.
+    pub fn check_books(&self) {
+        let wrong: u32 = self
+            .conn
+            .query_row(
+                "SELECT count(*) FROM players p WHERE crowns <>
+                 (SELECT coalesce(sum(amount), 0) FROM ledger WHERE player = p.id)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(wrong, 0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use protocol::{item_by_id, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, PAID_MATCHES_PER_DAY};
@@ -611,20 +628,6 @@ mod tests {
         }
     }
 
-    /// The balance must always be what the ledger says.
-    fn check_books(db: &Db) {
-        let wrong: u32 = db
-            .conn
-            .query_row(
-                "SELECT count(*) FROM players p WHERE crowns <>
-                 (SELECT coalesce(sum(amount), 0) FROM ledger WHERE player = p.id)",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(wrong, 0);
-    }
-
     #[test]
     fn accounts_open_only_with_their_token() {
         let mut db = Db::in_memory().unwrap();
@@ -638,7 +641,7 @@ mod tests {
         let account = db.account(id).unwrap();
         assert_eq!(account.crowns, START_CROWNS);
         assert_eq!(account.card.name(), "Player 0001");
-        check_books(&db);
+        db.check_books();
     }
 
     #[test]
@@ -734,7 +737,7 @@ mod tests {
         db.credit(p[0], 500, "test-pack", "order/1", 1).unwrap();
         assert!(db.credit(p[0], 500, "test-pack", "order/1", 1).is_err());
         assert_eq!(db.account(p[0]).unwrap().crowns, START_CROWNS - 400 + 500);
-        check_books(&db);
+        db.check_books();
     }
 
     #[test]
@@ -762,7 +765,7 @@ mod tests {
         }
         let [white, _] = db.record(&won_by_white(5, p[0], p[1], NOON + DAY)).unwrap();
         assert_eq!(white.reward.total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);
-        check_books(&db);
+        db.check_books();
     }
 
     #[test]

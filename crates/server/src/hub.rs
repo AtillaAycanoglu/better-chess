@@ -207,6 +207,10 @@ impl Hub {
         match result {
             Ok(Ok(())) => {}
             Ok(Err(why)) => self.refuse(conn, why, now),
+            // An id that is too large to be anybody's.
+            Err(rusqlite::Error::ToSqlConversionFailure(_)) => {
+                self.refuse(conn, Refusal::Misbehaved, now);
+            }
             Err(error) => {
                 eprintln!("database: {error}");
                 self.drop_conn(conn, now);

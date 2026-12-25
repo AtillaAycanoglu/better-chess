@@ -1,3 +1,5 @@
+mod random_play;
+
 use super::*;
 use protocol::{
     Account, MatchState, Reward, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, FIRST_MOVE_SECONDS,
@@ -246,9 +248,12 @@ fn strangers_to_the_protocol_are_refused() {
         assert_eq!(w.mail_of(conn), [S::Refused { why }]);
         assert!(w.closed.contains(&conn));
     }
-    let ada = w.join("Ada");
-    w.raw(ada.conn, None);
-    assert_eq!(w.read(&ada), [S::Refused { why: Refusal::Misbehaved }]);
+    // Neither nonsense nor an id that no database could hold.
+    for message in [None, Some(C::RemoveFriend { player: u64::MAX })] {
+        let ada = w.join("Ada");
+        w.raw(ada.conn, message);
+        assert_eq!(w.read(&ada), [S::Refused { why: Refusal::Misbehaved }]);
+    }
 }
 
 #[test]
