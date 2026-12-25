@@ -1,5 +1,5 @@
 use super::*;
-use chess_core::{Color, Outcome};
+use chess_core::{Color, Outcome, PieceKind, Square};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -203,6 +203,66 @@ fn higher_levels_win() {
     assert!(duel(Level::Rook, Level::Knight, 6, 20_000) >= 4.0);
 }
 
+/// A random position in which White has a king and `men`, given as FEN
+/// letters, and Black has only a king that cannot take anything at once.
+fn bare_king(men: &str, seed: u64) -> Game {
+    let mut rng = Rng(seed);
+    let distance = |a: Square, b: Square| {
+        a.file().abs_diff(b.file()).max(a.rank().abs_diff(b.rank())) as usize
+    };
+    loop {
+        let mut squares = ['1'; 64];
+        for man in "kK".chars().chain(men.chars()) {
+            // Pawns start on the ranks from the second to the fifth.
+            let (first, count) = if man == 'P' { (8, 32) } else { (0, 64) };
+            squares[first + (rng.next() % count) as usize] = man;
+        }
+        let rows: Vec<String> = squares.chunks(8).rev().map(|row| row.iter().collect()).collect();
+        let Ok(board) = Board::from_fen(&format!("{} w - - 0 60", rows.join("/"))) else {
+            continue;
+        };
+        let black = board.king_square(Color::Black);
+        let complete = board.pieces().count() == men.len() + 2;
+        let quiet = !board.is_attacked(black, Color::White)
+            && board.pieces().all(|(sq, _)| sq == black || distance(sq, black) > 1);
+        // A pawn on its own has to outrun the king.
+        let runs = men != "P"
+            || board.pieces().filter(|(_, p)| p.kind == PieceKind::Pawn).all(|(sq, _)| {
+                let goal = Square::new(sq.file(), 7);
+                distance(goal, black) > distance(goal, sq).min(5)
+            });
+        if complete && quiet && runs {
+            return Game::from_board(board);
+        }
+    }
+}
+
+/// How `level` does with `men` against the strongest defence, for one seed:
+/// the outcome and the number of moves.
+fn finish(level: Level, men: &str, seed: u64) -> (Option<Outcome>, usize) {
+    let end = play_from(bare_king(men, seed), [level, Level::King], seed * 1000, 10_000, 400);
+    (end.outcome(), end.moves().len().div_ceil(2))
+}
+
+#[test]
+fn weak_levels_finish_won_endgames() {
+    std::thread::scope(|s| {
+        for level in [Level::Pawn, Level::Knight] {
+            s.spawn(move || {
+                let games = ["Q", "R", "P"].iter().flat_map(|m| (0..6).map(move |i| (m, i)));
+                let missed: Vec<_> = games
+                    .filter(|(men, seed)| {
+                        let (outcome, _) = finish(level, men, *seed);
+                        outcome.and_then(Outcome::winner) != Some(Color::White)
+                    })
+                    .collect();
+                // Now and then a pawn dawdles until the king has caught it.
+                assert!(missed.len() <= 1, "{level:?} did not win {missed:?}");
+            });
+        }
+    });
+}
+
 /// Every level against itself; `play_from` checks that all moves are legal.
 #[test]
 fn self_play_is_legal() {
@@ -243,5 +303,35 @@ fn report() {
         let [strong, weak] = pair.map(|i| Level::ALL[i]);
         let points = duel(strong, weak, games, nodes);
         println!("{strong:?} - {weak:?}: {points} / {games} ({:?})", start.elapsed());
+    }
+}
+
+#[test]
+#[ignore = "prints how often won endgames are won, and in how many moves"]
+fn won_endgames() {
+    const GAMES: u64 = 100;
+    for level in [Level::Pawn, Level::Knight, Level::Rook] {
+        for men in ["Q", "R", "RR", "QPP", "P"] {
+            let results = std::thread::scope(|s| {
+                let play = |part| (part..GAMES).step_by(4).map(|i| finish(level, men, i));
+                let parts =
+                    [0, 1, 2, 3].map(|part| s.spawn(move || play(part).collect::<Vec<_>>()));
+                parts.map(|p| p.join().unwrap()).concat()
+            });
+            let (won, drawn): (Vec<_>, Vec<_>) =
+                results.into_iter().partition(|(o, _)| o.and_then(Outcome::winner).is_some());
+            let mean = won.iter().map(|(_, n)| n).sum::<usize>() as f32 / won.len().max(1) as f32;
+            let longest = won.iter().map(|(_, n)| n).max();
+            let count = |outcome| drawn.iter().filter(|(o, _)| *o == Some(outcome)).count();
+            println!(
+                "{level:?} {men}: {} / {GAMES}, mean {mean:.1}, longest {longest:?}, \
+                 stalemates {}, fifty moves {}, repetitions {}, nothing left {}",
+                won.len(),
+                count(Outcome::Stalemate),
+                count(Outcome::FiftyMoves),
+                count(Outcome::ThreefoldRepetition),
+                count(Outcome::InsufficientMaterial),
+            );
+        }
     }
 }

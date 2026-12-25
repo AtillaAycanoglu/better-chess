@@ -102,14 +102,15 @@ impl Home {
         self.knight.draw(at(500.0, 20.0) + near, 5.4, &BLUE_NEAR, EVERYWHERE);
         let slash = [at(652.0, 0.0), at(632.0, 0.0), at(455.0, 612.0), at(500.0, 612.0)];
         ui.polygon(&slash, theme::TEXT);
-        draw_chips(ui);
+        draw_chips(ui, at(0.0, 0.0));
 
         // Whatever sticks out of the picture is covered here and by the bars.
         ui.fill(Rect::new(0.0, HERO_BOTTOM, SIDEBAR_X, BOTTOM - HERO_BOTTOM), theme::BACKGROUND);
     }
 }
 
-fn draw_chips(ui: &Ui) {
+/// The triangles of the clash, for a picture whose corner is at `origin`.
+pub(super) fn draw_chips(ui: &Ui, origin: Vec2) {
     let time = get_time() as f32;
     for (i, chip) in CHIPS.chunks_exact(7).enumerate() {
         // Every chip floats on its own small, slow ellipse.
@@ -117,7 +118,7 @@ fn draw_chips(ui: &Ui) {
         let speed = 0.35 + (i % 5) as f32 * 0.07;
         let drift = vec2(3.0 * (time * speed + phase).sin(), 5.0 * (time * speed + phase).cos());
         let corner =
-            |n: usize| vec2(f32::from(chip[2 * n]), HERO_TOP + f32::from(chip[2 * n + 1])) + drift;
+            |n: usize| origin + vec2(f32::from(chip[2 * n]), f32::from(chip[2 * n + 1])) + drift;
         let color = [theme::TEXT, theme::ICE, theme::RED][chip[6] as usize];
         ui.polygon(&[corner(0), corner(1), corner(2)], color);
     }
@@ -192,7 +193,7 @@ fn mode_card(
     ui.click(area)
 }
 
-// ---------- Parts of the big pictures, also used by the computer screen.
+// ---------- Parts of the big pictures, also used by other screens.
 
 /// How far a silhouette still is from its place, for one that started to
 /// slide in at `since`.

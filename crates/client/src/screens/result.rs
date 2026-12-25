@@ -109,14 +109,18 @@ impl ResultScreen {
 
         let picked = nav::nav_bar(ui, None);
         let button = |x: f32, w: f32| Rect::new(x, 628.0, w, 76.0);
-        if ui.primary_button(button(40.0, 580.0), "PLAY AGAIN", 40.0) {
+        if ui.primary_button(button(40.0, 430.0), "PLAY AGAIN", 40.0) {
             return Some(Screen::Match);
         }
-        if ui.secondary_button(button(636.0, 294.0), "CHANGE RIVAL", 26.0) {
-            return Some(Screen::Computer);
-        }
-        if ui.secondary_button(button(946.0, 294.0), "HOME", 26.0) {
-            return Some(Screen::Home);
+        let others = [
+            ("REVIEW MATCH", Screen::Review),
+            ("CHANGE RIVAL", Screen::Computer),
+            ("HOME", Screen::Home),
+        ];
+        for (i, (label, screen)) in others.into_iter().enumerate() {
+            if ui.secondary_button(button(486.0 + 256.0 * i as f32, 242.0), label, 26.0) {
+                return Some(screen);
+            }
         }
         picked.or(profile.then_some(Screen::Profile))
     }

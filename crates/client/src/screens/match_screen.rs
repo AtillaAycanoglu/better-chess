@@ -1,14 +1,15 @@
 //! The match against the computer: board, clocks, move list and the computer's
 //! thinking thread.
 
+use super::board::{self, Place, Slide, BOARD, PANEL_X, SQUARE, STRIP_H};
 use super::profile::fit;
 use super::{color_name, level_name, SideChoice};
 use crate::art::{self, Art};
 use crate::audio;
-use crate::effects::{self, Effects, MoveEvent, MOVE_TIME};
+use crate::effects::{Effects, MOVE_TIME};
 use crate::history::{self, FinishedMatch, MatchRecord, Rival};
-use crate::settings::{EffectLevel, Profile, Settings};
-use crate::theme::{self, EffectStyle, Loadout};
+use crate::settings::{Profile, Settings};
+use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use chess_ai::Level;
 use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, Square};
@@ -18,10 +19,6 @@ use sounds::Sound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
-const SQUARE: f32 = 78.0;
-const BOARD: Rect = Rect { x: 42.0, y: 48.0, w: 8.0 * SQUARE, h: 8.0 * SQUARE };
-const PANEL_X: f32 = 704.0;
-const STRIP_H: f32 = 148.0;
 /// The computer never answers faster than this, so its moves can be followed.
 const MIN_THINKING: f64 = 0.6;
 /// The clock warns the player once below this many seconds.
@@ -30,17 +27,6 @@ const LOW_TIME: f32 = 20.0;
 const BANNER_TIME: f32 = 0.7;
 /// How long the final position stays before the result screen opens.
 const ENDING_TIME: f32 = 2.4;
-
-/// A move on its way across the board.
-struct Slide {
-    /// Pieces in motion: what, from where, to where. Two when castling.
-    pieces: Vec<(Piece, Vec2, Vec2)>,
-    /// Final squares of the pieces above; the standing piece there is hidden.
-    targets: Vec<Square>,
-    /// Stays visible until the moving piece arrives.
-    captured: Option<(Piece, Square)>,
-    time: f32,
-}
 
 /// The computer thinking on its own thread. Dropping it stops the search.
 struct Thinking {
@@ -114,7 +100,7 @@ pub struct MatchScreen {
 
 impl MatchScreen {
     pub fn new(profile: &Profile, name: Name) -> MatchScreen {
-        let Profile { settings, loadout, setup } = *profile;
+        let Profile { settings, loadout, setup, .. } = *profile;
         let player = match setup.side {
             SideChoice::White => Side::White,
             SideChoice::Black => Side::Black,
@@ -141,10 +127,7 @@ impl MatchScreen {
             asking_resign: false,
             offer: DrawOffer::None,
             ended: 0.0,
-            strips: [
-                strip_art(player.other(), "#5E1030", "#FF3B57"),
-                strip_art(player, "#123A6B", "#6FD8FF"),
-            ],
+            strips: board::strips(player),
             sounds: Vec::new(),
         }
     }
@@ -168,9 +151,9 @@ impl MatchScreen {
             self.promotion_picker(ui, art, from, to);
         }
         ui.set_camera(Vec2::ZERO);
-        draw_margins(ui);
+        board::draw_margins(ui);
         if self.settings.coordinates {
-            self.draw_coordinates(ui);
+            board::draw_coordinates(ui, &self.place());
         }
         self.draw_strips(ui, art);
         self.draw_moves(ui);
@@ -279,50 +262,20 @@ impl MatchScreen {
     /// piece, so it settles from there instead of from its square.
     fn play(&mut self, mv: Move, dropped_at: Option<Vec2>) {
         let board = *self.game.board();
-        let Some(piece) = board.piece_at(mv.from) else { return };
-        let captured = board.captured_by(mv);
+        let Some((slide, event)) = Slide::start(&board, mv, &self.place(), dropped_at) else {
+            return;
+        };
         if !self.game.play(mv) {
             return;
         }
-        let (from, to) = (self.center(mv.from), self.center(mv.to));
-        let mut pieces = vec![(piece, dropped_at.unwrap_or(from), to)];
-        let mut targets = vec![mv.to];
-        let castling = board.castling_rook_move(mv);
-        if let Some((rook_from, rook_to)) = castling {
-            let rook = Piece { color: piece.color, kind: PieceKind::Rook };
-            pieces.push((rook, self.center(rook_from), self.center(rook_to)));
-            targets.push(rook_to);
+        self.slide = Some(slide);
+        self.effects.play(event);
+        self.sounds.extend(board::move_sounds(&board, mv, &self.settings, self.loadout.effect));
+        if self.game.board().in_check() && self.game.outcome().is_none() {
+            self.sounds.push(board::CHECK_SOUND);
         }
-        self.slide =
-            Some(Slide { pieces, targets, captured: captured.map(|(sq, p)| (p, sq)), time: 0.0 });
-        self.effects.play(MoveEvent {
-            from,
-            to,
-            captured: captured.map(|(sq, p)| (p, self.center(sq))),
-        });
-        self.add_move_sounds(captured.is_some(), castling.is_some(), mv.promotion.is_some());
         self.clear_input();
         self.offer = DrawOffer::None;
-    }
-
-    /// The sounds of a move that has just started, heard when it lands.
-    fn add_move_sounds(&mut self, capture: bool, castling: bool, promotion: bool) {
-        let landing = MOVE_TIME - audio::LATENCY;
-        let sound = match (capture, self.settings.effects, self.loadout.effect) {
-            (false, ..) if castling => Sound::Castle,
-            (false, ..) => Sound::Move,
-            (true, EffectLevel::Full, EffectStyle::Spark) => Sound::SparkCapture,
-            (true, EffectLevel::Full, EffectStyle::IceShatter) => Sound::IceCapture,
-            (true, EffectLevel::Full, EffectStyle::InkSplash) => Sound::InkCapture,
-            (true, ..) => Sound::PlainCapture,
-        };
-        self.sounds.push((sound, landing));
-        if promotion {
-            self.sounds.push((Sound::Promote, landing + 0.08));
-        }
-        if self.game.board().in_check() && self.game.outcome().is_none() {
-            self.sounds.push((Sound::Check, landing + 0.12));
-        }
     }
 
     fn clear_input(&mut self) {
@@ -331,23 +284,17 @@ impl MatchScreen {
         self.promotion = None;
     }
 
-    /// Top left corner of a square. The player's side is at the bottom.
-    fn corner(&self, sq: Square) -> Vec2 {
-        let (file, rank) = (sq.file() as f32, sq.rank() as f32);
-        let (col, row) =
-            if self.player == Side::White { (file, 7.0 - rank) } else { (7.0 - file, rank) };
-        vec2(BOARD.x + col * SQUARE, BOARD.y + row * SQUARE)
+    /// The player's side is at the bottom.
+    fn place(&self) -> Place {
+        Place::big(self.player)
     }
 
-    fn center(&self, sq: Square) -> Vec2 {
-        self.corner(sq) + Vec2::splat(SQUARE / 2.0)
+    fn corner(&self, sq: Square) -> Vec2 {
+        self.place().corner(sq)
     }
 
     fn square_at(&self, point: Vec2) -> Option<Square> {
-        Square::all().find(|&sq| {
-            let c = self.corner(sq);
-            Rect::new(c.x, c.y, SQUARE, SQUARE).contains(point)
-        })
+        Square::all().find(|&sq| self.place().area(sq).contains(point))
     }
 
     fn own_piece(&self, sq: Square) -> bool {
@@ -418,51 +365,26 @@ impl MatchScreen {
 
     fn draw_board(&self, ui: &Ui, art: &Art) {
         let board = self.game.board();
-        let skin = &theme::BOARDS[self.loadout.board];
+        let place = self.place();
         let pieces = &art.piece_sets[self.loadout.pieces];
-        let accent = self.loadout.effect.color();
-        let area = |sq: Square| {
-            let c = self.corner(sq);
-            Rect::new(c.x, c.y, SQUARE, SQUARE)
-        };
-
-        for sq in Square::all() {
-            ui.fill(area(sq), theme::hex(if sq.is_light() { skin.light } else { skin.dark }));
-        }
-        if let Some(last) = self.game.moves().last() {
-            ui.fill(area(last.mv.from), theme::fade(accent, 0.45));
-            if self.slide.is_none() {
-                ui.fill(area(last.mv.to), accent);
-            }
-        }
-        if board.in_check() && self.slide.is_none() {
-            ui.fill(area(board.king_square(board.side_to_move())), theme::RED);
-        }
+        let last = self.game.moves().last().map(|m| m.mv);
+        place.draw_squares(ui, &self.loadout, board, last, self.slide.is_none());
         if let Some(sq) = self.selected {
-            ui.fill(area(sq), theme::fade(theme::ICE, 0.75));
+            ui.fill(place.area(sq), theme::fade(theme::ICE, 0.75));
         }
         self.effects.draw_below(ui);
 
-        let sliding = |sq| self.slide.as_ref().is_some_and(|s| s.targets.contains(&sq));
+        let sliding = |sq| self.slide.as_ref().is_some_and(|s| s.hides(sq));
         for (sq, piece) in board.pieces().filter(|&(sq, _)| !sliding(sq)) {
             let lifted = self.selected == Some(sq) && (self.dragging || self.promotion.is_some());
-            let c = self.corner(sq);
-            pieces.draw(piece, c.x, c.y, SQUARE, if lifted { 0.3 } else { 1.0 });
+            place.draw_piece(pieces, piece, sq, if lifted { 0.3 } else { 1.0 });
         }
         if let (true, Some(from), None) = (self.settings.legal_moves, self.selected, self.promotion)
         {
             self.draw_targets(ui, board, from);
         }
         if let Some(slide) = &self.slide {
-            if let Some((piece, sq)) = slide.captured {
-                let c = self.corner(sq);
-                pieces.draw(piece, c.x, c.y, SQUARE, 1.0);
-            }
-            let t = effects::progress(slide.time);
-            for &(piece, from, to) in &slide.pieces {
-                let c = from.lerp(to, t) - Vec2::splat(SQUARE / 2.0);
-                pieces.draw(piece, c.x, c.y, SQUARE, 1.0);
-            }
+            slide.draw(pieces, &place);
         }
         self.effects.draw_above(ui);
 
@@ -493,20 +415,6 @@ impl MatchScreen {
                 let radius = if hover { 16.0 } else { 11.0 };
                 draw_poly(c.x, c.y, 32, radius, 0.0, theme::ICE);
             }
-        }
-    }
-
-    fn draw_coordinates(&self, ui: &Ui) {
-        for i in 0..8 {
-            let sq = Square::new(i, i);
-            let c = self.center(sq);
-            let file = ((b'a' + i) as char).to_string();
-            let rank = (i + 1).to_string();
-            let mid = |s: &str, x, y| {
-                ui.text_mid(s, x, y, 16.0, Weight::Bold, theme::MUTED, Align::Center);
-            };
-            mid(&file, c.x, 685.0);
-            mid(&rank, 26.0, c.y);
         }
     }
 
@@ -554,48 +462,12 @@ impl MatchScreen {
                 theme::TEXT,
                 Align::Left,
             );
-            self.draw_captures(ui, art, side, left, top + 96.0);
+            let (moves, position) = (self.game.moves(), self.game.board());
+            let (pieces, top_line) = (self.loadout.pieces, top + 96.0);
+            board::draw_captures(ui, art, pieces, moves, position, side, left, top_line);
             if let Some(clocks) = self.clocks {
                 draw_clock(ui, clocks[side.index()], top, running, side == self.player);
             }
-        }
-    }
-
-    /// The pieces `side` has taken, and its lead in points.
-    fn draw_captures(&self, ui: &Ui, art: &Art, side: Side, left: f32, top: f32) {
-        let mut taken: Vec<Piece> = self
-            .game
-            .moves()
-            .iter()
-            .filter_map(|m| m.captured)
-            .filter(|p| p.color != side)
-            .collect();
-        taken.sort_by_key(|p| p.kind.index());
-        // Up to 15 pieces share the room before the clock.
-        let step = (200.0 / taken.len().max(1) as f32).min(23.0);
-        let mut x = left;
-        for &piece in &taken {
-            // The design crops the 100-unit piece box to (22, 4) and 88 high.
-            let size = 28.0 * 100.0 / 88.0;
-            let shift = vec2(-0.21, -0.04) * size;
-            art.piece_sets[self.loadout.pieces].draw(piece, x + shift.x, top + shift.y, size, 1.0);
-            x += step;
-        }
-        let points = |color: Side| -> i32 {
-            let pieces = self.game.board().pieces().filter(|(_, p)| p.color == color);
-            pieces.map(|(_, p)| [1, 3, 3, 5, 9, 0][p.kind.index()]).sum()
-        };
-        let lead = points(side) - points(side.other());
-        if lead > 0 {
-            ui.text_mid(
-                &format!("+{lead}"),
-                x + 8.0,
-                top + 14.0,
-                20.0,
-                Weight::ExtraBold,
-                theme::TEXT,
-                Align::Left,
-            );
         }
     }
 
@@ -719,19 +591,6 @@ impl MatchScreen {
     }
 }
 
-/// Covers whatever an effect or the shake threw outside the board.
-fn draw_margins(ui: &Ui) {
-    let (right, bottom) = (BOARD.right(), BOARD.bottom());
-    for area in [
-        Rect::new(0.0, 0.0, PANEL_X, BOARD.y),
-        Rect::new(0.0, bottom, PANEL_X, 720.0 - bottom),
-        Rect::new(0.0, 0.0, BOARD.x, 720.0),
-        Rect::new(right, 0.0, PANEL_X - right, 720.0),
-    ] {
-        ui.fill(area, theme::BACKGROUND);
-    }
-}
-
 fn draw_clock(ui: &Ui, seconds: f32, top: f32, running: bool, player: bool) {
     let right = PANEL_X + 576.0 - 24.0;
     let text = clock_text(seconds);
@@ -762,18 +621,6 @@ fn clock_text(seconds: f32) -> String {
     }
     let whole = seconds.ceil() as u32;
     format!("{}:{:02}", whole / 60, whole % 60)
-}
-
-/// Background of a player strip: slash and the king in that player's colour.
-fn strip_art(side: Side, back: &str, rim: &str) -> Texture2D {
-    let fill = if side == Side::White { "#F4F2FF" } else { "#14060F" };
-    let king = art::silhouette(PieceKind::King, -32.0, -3.0, 2.05, fill, rim, rim);
-    art::render(
-        Rect::new(0.0, 0.0, 576.0, STRIP_H),
-        &format!(
-            r##"<rect width="576" height="148" fill="{back}"/><path d="M416 0H576V148H374z" fill="#F4F2FF" opacity=".07"/>{king}"##
-        ),
-    )
 }
 
 #[cfg(test)]

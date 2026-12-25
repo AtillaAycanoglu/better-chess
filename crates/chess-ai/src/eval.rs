@@ -87,6 +87,12 @@ pub fn phase(board: &Board) -> i32 {
     board.pieces().map(|(_, p)| PHASE_WEIGHT[p.kind.index()]).sum::<i32>().min(FULL_PHASE)
 }
 
+/// Whether the side to move plays against a king on its own.
+pub fn enemy_is_bare(board: &Board) -> bool {
+    let us = board.side_to_move();
+    board.pieces().all(|(_, p)| p.color == us || p.kind == PieceKind::King)
+}
+
 pub fn material(kind: PieceKind) -> i32 {
     MATERIAL[kind.index()][0]
 }

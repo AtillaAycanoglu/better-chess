@@ -164,6 +164,22 @@ impl Ui {
         measure_text(text, Some(self.font(weight)), self.font_size(size), 1.0 / self.scale).width
     }
 
+    /// `text`, or as much of it as fits in `width` with dots at the end.
+    pub fn fitted(&self, text: &str, width: f32, size: f32, weight: Weight) -> String {
+        if self.text_width(text, size, weight) <= width {
+            return text.to_owned();
+        }
+        let mut short = String::new();
+        for c in text.chars() {
+            short.push(c);
+            if self.text_width(&format!("{short}..."), size, weight) > width {
+                short.pop();
+                break;
+            }
+        }
+        short.trim_end().to_owned() + "..."
+    }
+
     /// Draws `text` with its baseline at `y`.
     #[allow(clippy::too_many_arguments)]
     pub fn text(

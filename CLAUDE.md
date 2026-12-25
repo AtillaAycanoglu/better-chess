@@ -20,7 +20,7 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `home`, `computer`, `collection`, `settings`, `profile`, `match`, `victory`, `defeat`, `draw`.
+`BC_SCREEN` değerleri: `loading`, `welcome`, `home`, `computer`, `collection`, `matches`, `review` (son maç), `settings`, `profile`, `match`, `victory`, `defeat`, `draw`.
 `BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi),
 `BC_SAMPLE_ONLINE=1` buna uydurma bir çevrimiçi rank ekler.
 
@@ -35,7 +35,9 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
   - `screens/`: her ekran bir dosya. `frame()` her karede çizer, girdiyi işler ve açılacak ekranı döndürür
-  - `player.rs`: oyuncunun kimliği ve maç kaydından çıkan rank, istatistik, başarımlar. `history.rs`: maç kaydı
+  - `player.rs`: oyuncunun kimliği ve maç kaydından çıkan rank, istatistik, başarımlar. `history.rs`: maç kaydı,
+    `matches.txt` dosyasının biçimi başında yazılı
+  - `screens/board.rs`: maç ve tekrar ekranlarının ortak çizimi (tahta, kayan taş, oyuncu şeritleri)
   - `emblems.rs`: avatar, çerçeve, afiş ve rank armaları. `text_input.rs`: yazı alanı
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
   - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar

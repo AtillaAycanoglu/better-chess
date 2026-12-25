@@ -23,8 +23,9 @@ use macroquad::prelude::*;
 use player::{News, Player};
 use ranking::Name;
 use screens::{
-    collection::Collection, computer::Computer, home::Home, match_screen::MatchScreen,
-    profile::ProfileScreen, result::ResultScreen, settings::SettingsScreen, Screen,
+    collection::Collection, computer::Computer, home::Home, loading::Loading,
+    match_screen::MatchScreen, matches::Matches, profile::ProfileScreen, result::ResultScreen,
+    review::Review, settings::SettingsScreen, welcome::Welcome, Screen,
 };
 use settings::{Profile, WINDOW_SIZES};
 use sounds::Sound;
@@ -32,6 +33,8 @@ use ui::Ui;
 use unfinished::Unfinished;
 
 fn window_conf() -> Conf {
+    // Here because macroquad asks for this right before it creates the window.
+    window::hide_until_drawn();
     Conf {
         window_title: "Better Chess".to_owned(),
         window_width: ui::WIDTH as i32,
@@ -47,6 +50,8 @@ fn window_conf() -> Conf {
 
 /// The open screen with its state.
 enum View {
+    Loading(Loading),
+    Welcome(Welcome),
     Home(Home),
     Computer(Computer),
     Collection(Collection),
@@ -55,28 +60,31 @@ enum View {
     /// The match and, once it is over, what goes to the result screen.
     Match(Box<MatchScreen>, Option<Box<(FinishedMatch, News)>>),
     Result(ResultScreen, Box<(FinishedMatch, News)>),
+    Matches(Box<Matches>),
+    /// The replay, and the list to go back to.
+    Review(Box<Review>, Box<Matches>),
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    // First, so the system's bar is gone before anything slow happens.
     let mut profile = Profile::load();
     let mut frame = window::Frame::new(WINDOW_SIZES[profile.settings.window_size]);
     let mut ui = Ui::new(if frame.is_custom() { 0.0 } else { window::BAR });
-    let art = Art::new();
     let mut audio = Audio::new();
+    let mut art = Art::new();
     let mut saved = profile;
     let mut history = History::load();
     let (mut unfinished, left) = Unfinished::open(&history);
+    // Said once the loading screen is gone.
+    let mut left_match = left.is_some();
     if let Some(record) = left {
         if let Err(error) = history.add(record) {
             eprintln!("could not save the match that was left: {error}");
         }
-        ui.toast("The match you left was counted as a loss");
     }
     report(unfinished.clear());
     let mut player = load_player(&history);
-    let mut view = first_view(&profile);
+    let mut view = View::Loading(Loading::new());
     // Closing goes through this loop. When the player was last warned.
     prevent_quit();
     let mut warned = f64::NEG_INFINITY;
@@ -84,12 +92,26 @@ async fn main() {
     loop {
         ui.begin_frame();
         let next = match &mut view {
+            View::Loading(s) => {
+                let stay = cfg!(debug_assertions)
+                    && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
+                if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
+                    view = first_view(&profile, &history);
+                    if std::mem::take(&mut left_match) {
+                        ui.toast("The match you left was counted as a loss");
+                    }
+                }
+                None
+            }
+            View::Welcome(s) => s.frame(&mut ui, &mut profile),
             View::Home(s) => s.frame(&mut ui, &art, &player),
             View::Computer(s) => s.frame(&mut ui, &art, &mut profile.setup),
             View::Collection(s) => s.frame(&mut ui, &art, &mut profile.loadout),
             View::Settings(s) => s.frame(&mut ui, &art, &mut profile),
             View::Profile(s) => s.frame(&mut ui, &art, &mut player),
             View::Result(s, done) => s.frame(&mut ui, &art, &done.0, &done.1, &player.identity),
+            View::Matches(s) => s.frame(&mut ui, &art, &history, &profile.loadout),
+            View::Review(s, _) => s.frame(&mut ui, &art),
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art) {
                     // Saved at once, in case the game is closed during the ending.
@@ -119,6 +141,14 @@ async fn main() {
             Some(Screen::Settings) => {
                 view = View::Settings(Box::new(SettingsScreen::new(&profile)));
             }
+            Some(Screen::Matches) => {
+                view = match view {
+                    // As it was left, with the same match picked.
+                    View::Review(_, matches) => View::Matches(matches),
+                    _ => View::Matches(Box::new(Matches::new(&history, None))),
+                };
+            }
+            Some(Screen::Review) => view = review(view, &history, &profile, player.identity.name),
             Some(Screen::Profile) => view = View::Profile(Box::new(ProfileScreen::new())),
             None => {}
         }
@@ -163,6 +193,22 @@ async fn main() {
     }
 }
 
+/// The replay of the match that `view` is about.
+fn review(view: View, history: &History, profile: &Profile, name: Name) -> View {
+    let matches = match view {
+        View::Matches(matches) => matches,
+        View::Result(_, done) => {
+            let matches = Matches::new(history, Some(&done.0.record));
+            return View::Review(Box::new(Review::new(done.0, profile, name)), Box::new(matches));
+        }
+        other => return other,
+    };
+    match matches.picked().cloned() {
+        Some(done) => View::Review(Box::new(Review::new(done, profile, name)), matches),
+        None => View::Matches(matches),
+    }
+}
+
 /// Not worth a message on the screen: only the penalty for leaving is lost.
 fn report(result: std::io::Result<()>) {
     if let Err(error) = result {
@@ -179,9 +225,11 @@ fn load_player(history: &History) -> Player {
     Player::load(history)
 }
 
-/// Home, or in debug builds the screen named by `BC_SCREEN`: `home`,
-/// `computer`, `collection`, `settings`, `match`, `victory`, `defeat` or `draw`.
-fn first_view(profile: &Profile) -> View {
+/// What follows Loading: Home, or Welcome as long as the player has not answered
+/// it. In debug builds also the screen named by `BC_SCREEN`: `loading` (stays
+/// open), `welcome`, `home`, `computer`, `collection`, `matches`, `review` (the
+/// newest match), `settings`, `match`, `victory`, `defeat` or `draw`.
+fn first_view(profile: &Profile, history: &History) -> View {
     #[cfg(debug_assertions)]
     if let Ok(name) = std::env::var("BC_SCREEN") {
         use chess_core::{Color, Game, Move};
@@ -200,10 +248,21 @@ fn first_view(profile: &Profile) -> View {
         };
         let mate = "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7";
         match name.as_str() {
+            "welcome" => return View::Welcome(Welcome::new(profile)),
+            "home" => return View::Home(Home::new()),
             "computer" => return View::Computer(Computer::new()),
             "collection" => return View::Collection(Collection::new()),
             "match" => {
                 return View::Match(Box::new(MatchScreen::new(profile, Name::default())), None)
+            }
+            "matches" => return View::Matches(Box::new(Matches::new(history, None))),
+            "review" => {
+                return review(
+                    View::Matches(Box::new(Matches::new(history, None))),
+                    history,
+                    profile,
+                    Name::default(),
+                );
             }
             "profile" => return View::Profile(Box::new(ProfileScreen::new())),
             "settings" => return View::Settings(Box::new(SettingsScreen::new(profile))),
@@ -213,6 +272,10 @@ fn first_view(profile: &Profile) -> View {
             _ => {}
         }
     }
-    let _ = profile;
-    View::Home(Home::new())
+    let _ = history;
+    if profile.answered {
+        View::Home(Home::new())
+    } else {
+        View::Welcome(Welcome::new(profile))
+    }
 }
