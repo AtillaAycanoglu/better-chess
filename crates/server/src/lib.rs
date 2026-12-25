@@ -17,7 +17,9 @@ use payments::Payments;
 use protocol::{ClientMessage, ServerMessage, MAX_MESSAGE};
 use std::collections::{hash_map::Entry, HashMap};
 use std::error::Error;
+use std::fmt::Display;
 use std::future::Future;
+use std::io::{self, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -117,7 +119,7 @@ pub async fn run(
                 }
                 Err(error) => {
                     // Most likely out of file handles. Trying at once would only spin.
-                    eprintln!("could not accept a connection: {error}");
+                    log(format_args!("could not accept a connection: {error}"));
                     sleep(TICK).await;
                 }
             },
@@ -184,6 +186,11 @@ fn run_hub(mut hub: Hub, clock: Clock, mut inbox: mpsc::Receiver<Event>) {
             }
         }
     }
+}
+
+/// Like `eprintln!`, which panics if the log is on a full disk.
+fn log(line: impl Display) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 /// `false` if the client is too slow. One that is already gone does not matter.

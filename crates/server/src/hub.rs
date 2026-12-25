@@ -5,6 +5,7 @@
 //! another, so nothing here can race.
 
 use crate::db::{Asked, Db, Finished, Result};
+use crate::log;
 use crate::payments::Payments;
 use crate::random;
 use crate::room::{Ending, Room, COLORS};
@@ -212,7 +213,7 @@ impl Hub {
                 self.refuse(conn, Refusal::Misbehaved, now);
             }
             Err(error) => {
-                eprintln!("database: {error}");
+                log(format_args!("database: {error}"));
                 self.drop_conn(conn, now);
             }
         }
@@ -344,7 +345,7 @@ impl Hub {
         self.newcomers.retain(|_, (since, _)| now.ms - *since < NEWCOMER_WINDOW_MS);
 
         if let Err(error) = self.pair_searches(now).and_then(|()| self.spread_changes()) {
-            eprintln!("database: {error}");
+            log(format_args!("database: {error}"));
         }
     }
 
@@ -786,7 +787,7 @@ impl Hub {
             };
             // The match is over even if the disk is full.
             self.db.record(&finished).unwrap_or_else(|error| {
-                eprintln!("database: match {id} is lost: {error}");
+                log(format_args!("database: match {id} is lost: {error}"));
                 Default::default()
             })
         };
@@ -806,7 +807,7 @@ impl Hub {
             }
             if settled != Default::default() {
                 if let Err(error) = self.tell_account(player) {
-                    eprintln!("database: {error}");
+                    log(format_args!("database: {error}"));
                 }
             }
             self.changed.insert(player);

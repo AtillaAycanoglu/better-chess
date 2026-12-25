@@ -26,15 +26,16 @@ impl Server {
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let (child, address) = Server::spawn(&folder);
+        let (child, address) = Server::spawn(&folder, Stdio::inherit());
         Server { child, address, folder }
     }
 
-    fn spawn(folder: &Path) -> (Child, String) {
+    fn spawn(folder: &Path, log: Stdio) -> (Child, String) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_better-chess-server"))
             .args(["--listen", "127.0.0.1:0", "--database"])
             .arg(folder.join("test.db"))
             .stdout(Stdio::piped())
+            .stderr(log)
             .spawn()
             .unwrap();
         let mut line = String::new();
@@ -45,9 +46,13 @@ impl Server {
 
     /// Pulls the plug and starts again on the same database.
     fn restart(&mut self) {
+        self.restart_with_log(Stdio::inherit());
+    }
+
+    fn restart_with_log(&mut self, log: Stdio) {
         self.child.kill().unwrap();
         self.child.wait().unwrap();
-        (self.child, self.address) = Server::spawn(&self.folder);
+        (self.child, self.address) = Server::spawn(&self.folder, log);
     }
 
     fn connect(&self) -> Client {
@@ -206,6 +211,22 @@ fn unread_answers_to_pings_do_not_pile_up() {
         answers += usize::from(matches!(message, Message::Pong(_)));
     }
     assert!(answers < pings, "{answers} answers were waiting");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_under_the_log_is_survived() {
+    let mut server = Server::start("log");
+    server.restart_with_log(std::fs::File::create("/dev/full").unwrap().into());
+    // Something that makes the server complain.
+    let db = rusqlite::Connection::open(server.folder.join("test.db")).unwrap();
+    db.execute_batch("ALTER TABLE friends RENAME TO hidden").unwrap();
+    let mut ada = server.connect();
+    let identity = Identity::default();
+    ada.send(&C::Hello { version: VERSION, auth: Auth::New, identity });
+    while ada.0.read().is_ok() {}
+    db.execute_batch("ALTER TABLE hidden RENAME TO friends").unwrap();
+    server.join(Auth::New, "Ada");
 }
 
 #[cfg(unix)]
