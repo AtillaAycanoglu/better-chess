@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 25 Aralık 2026, sürüm 0.2.0.
+Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 
 | Ana ekran | Maç | Koleksiyon |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.2.0.
   Kilitli olanlar rank ya da başarımla açılıyor. Kimlik `identity.txt` dosyasında; rank, istatistik ve başarımlar
   her açılışta maç kaydından yeniden hesaplanıyor.
 - Sonuç ekranında puan değişimi, yükselme ve düşme, yeni başarımlar; ana ekranda oyuncu kartı.
+- Bilgisayara karşı maçın ortasında oyunu kapatmak yenilgi sayılıyor, kapatırken bir kez uyarıyor.
 - Her biten maç `matches.txt` dosyasına kaydediliyor, eskiler silinmiyor.
 - Matches: bütün maçlar, sekmeyle süzme, küçük tahtada adım adım bakma. REVIEW maçı büyük tahtada efekt ve sesle
   yeniden oynatır; hamleye tıklama, otomatik oynatma, tahtayı çevirme ve ok tuşları var.
@@ -62,7 +63,8 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.2.0.
 
 ## Bilinen eksikler
 
-- Bilgisayar seviyelerinin puanları (700, 1000, 1350, 1700, 2050) tahmin, insanlara karşı ölçülmedi.
+- Bilgisayar seviyelerinin puanları (650, 850, 1200, 1700, 2100) seviyelerin kendi arasındaki 1040 maça dayanıyor,
+  insanlara karşı ölçülmedi. Aradaki farkları ne kadar küçülttüğümüz tahmin (`player.rs`).
 - `identity.txt` ve `matches.txt` elle değiştirilebilir. Bilgisayara karşı rank bu yüzden yalnızca oyuncunun kendisi için.
 - 1. sezon 1 Ocak 2027'de başlar (`crates/ranking/src/season.rs`). O gün herkes yeniden yerleştirme oynar.
 - Sesler ölçülerek yapıldı, henüz kimse dinleyip beğendiğini söylemedi. Ses düzeyleri `crates/sounds/src/effects.rs`
@@ -75,20 +77,23 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.2.0.
   seviyeleri oyunun genelinde güçlendireceği için bırakıldı.
 - Linux'ta kenarlar tırtıklı, macroquad orada kenar yumuşatmayı açmıyor gibi görünüyor.
 - Windows sürümü imzasız, Windows açılışta uyarabilir.
+- Unvan, avatar ve çerçevelerin kazanılıp kazanılmadığını oyun denetliyor, sunucu denetlemiyor: bilgisayara karşı
+  maçları göremiyor. Oyunu değiştiren biri çevrimiçinde kazanmadığı bir çerçeveyle görünebilir.
 - Sunucu yeniden başlarsa süren maçlar sonuçsuz kaybolur.
 - Crowns paketleri satın alınamaz, Steam ödemesi bağlı değil.
 
 ## Denenenler
 
 - Hamle üretimi yayımlanmış perft sayılarıyla aynı.
-- Profil ekranları boş ve 35 maçlık örnek oyuncuyla ekran görüntüsünde incelendi (`BC_SAMPLE=1`). Ad alanı Windows'ta denenmedi.
+- Profil ekranları boş ve 35 maçlık örnek oyuncuyla ekran görüntüsünde incelendi (`BC_SAMPLE=1`). Ad değiştirme ve maçı
+  yarıda kapatma Wine altında da denendi.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
 - Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,
   kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. İnternet üzerinden denenmedi.
 - Pawn ve Knight tek kalan şaha karşı 100'er konumda denendi: vezirle 100, kaleyle 99, tek piyonla 97 galibiyet.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
-- Seviyeler birbirine karşı: Knight-Pawn 36/40, Rook-Knight 19/20, Queen-Rook 10/10, King-Queen 6/6.
+- Seviyeler birbirine karşı: Knight-Pawn 357,5/400, Rook-Knight 388/400, Queen-Rook 199,5/200, King-Queen 39,5/40.
 
 ## Sırada ne var
 

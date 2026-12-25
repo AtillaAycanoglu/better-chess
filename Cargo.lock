@@ -61,7 +61,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "better-chess"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chess-ai",
  "chess-core",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "better-chess-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chess-core",
  "futures-util",
@@ -175,14 +175,14 @@ dependencies = [
 
 [[package]]
 name = "chess-ai"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chess-core",
 ]
 
 [[package]]
 name = "chess-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "chrono"
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chess-core",
  "ranking",
@@ -952,7 +952,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "ranking"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "resvg"
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "sounds"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "sqlite-wasm-rs"

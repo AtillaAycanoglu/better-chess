@@ -18,15 +18,18 @@ use ranking::{
 use std::path::Path;
 use std::{fs, io};
 
-/// The rating of each computer level. Estimates: the gaps follow matches
-/// between the levels, the height was not measured against people.
+/// The rating of each computer level. The gaps are those measured between the
+/// levels (`level_gaps` in chess-ai: 368, 597, 920 and 641 points), shrunk to a
+/// bit over half: programs that differ only in depth beat each other far more
+/// surely than people beat them. How much to shrink, and the height, are
+/// estimates until people have played.
 pub fn computer_rating(level: Level) -> Rating {
     Rating::fixed(match level {
-        Level::Pawn => 700.0,
-        Level::Knight => 1000.0,
-        Level::Rook => 1350.0,
+        Level::Pawn => 650.0,
+        Level::Knight => 850.0,
+        Level::Rook => 1200.0,
         Level::Queen => 1700.0,
-        Level::King => 2050.0,
+        Level::King => 2100.0,
     })
 }
 
