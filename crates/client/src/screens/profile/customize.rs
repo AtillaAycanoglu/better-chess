@@ -2,6 +2,7 @@ use super::PAGE;
 use crate::art::{self, Art};
 use crate::emblems;
 use crate::player::Player;
+use crate::screens::online::wrap;
 use crate::text_input::{TextEvent, TextInput};
 use crate::theme;
 use crate::ui::{Align, Ui, Weight};
@@ -221,7 +222,7 @@ impl Customize {
                 self.cover(ui, around, area);
             }
             let c = area.center().x;
-            card.words(ui, frame.name(), frame.unlock(), c, area.bottom() - 41.0, Align::Center);
+            card.words(ui, frame.name(), frame.unlock(), c, area.bottom() - 48.0, Align::Center);
             if self.picked(ui, &card, frame.unlock()) {
                 player.identity.frame = frame;
             }
@@ -303,7 +304,10 @@ impl Card {
             (_, true) => ("Equip".to_owned(), theme::MUTED),
             _ => (unlock.goal(), theme::FAINT),
         };
-        ui.text_mid(&tag, x, cy + 21.0, 16.0, Weight::SemiBold, color, align);
+        // The goals of the narrow cards need a second line.
+        for (i, line) in wrap(ui, &tag, 16.0, self.area.w - 12.0).iter().enumerate() {
+            ui.text_mid(line, x, cy + 21.0 + 17.0 * i as f32, 16.0, Weight::SemiBold, color, align);
+        }
     }
 }
 
