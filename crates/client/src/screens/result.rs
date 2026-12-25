@@ -175,7 +175,7 @@ impl ResultScreen {
         };
         let label = match (online, current.rematch_off, current.rematch_offered, self.asked) {
             (false, ..) => Err("NO CONNECTION"),
-            (_, true, ..) => Err("YOUR RIVAL LEFT"),
+            (_, true, ..) => Err("NO REMATCH"),
             (_, _, true, _) => Ok("ACCEPT REMATCH"),
             (_, _, _, true) => Err("WAITING FOR RIVAL"),
             _ => Ok("REMATCH"),
@@ -549,6 +549,8 @@ mod tests {
         }
         // Some tests end the game afterwards, so the record is filled in here.
         let record = MatchRecord {
+            left: false,
+            online: None,
             ended: 0,
             rival: Rival::Computer(Level::Knight),
             player,

@@ -12,10 +12,10 @@ mod room;
 
 use db::Db;
 use futures_util::{SinkExt, StreamExt};
-use hub::{ConnId, Hub, Now, Out};
+use hub::{network_of, ConnId, Hub, Now, Out, CONNECTIONS_PER_ADDRESS};
 use payments::Payments;
 use protocol::{ClientMessage, ServerMessage, MAX_MESSAGE};
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::error::Error;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
@@ -72,6 +72,8 @@ pub async fn run(
         thread::Builder::new().name("hub".into()).spawn(move || run_hub(hub, clock, inbox))?;
 
     let mut conns = JoinSet::new();
+    // Open sockets of each address, also those that never say anything.
+    let mut sockets: HashMap<IpAddr, usize> = HashMap::new();
     let mut next_conn: ConnId = 0;
     let mut ticks = interval(TICK);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -83,11 +85,32 @@ pub async fn run(
             () = events.closed() => return Err("the hub has crashed".into()),
             // If the hub is that far behind, the next tick will do.
             _ = ticks.tick() => drop(events.try_send(Event::Tick)),
-            Some(_) = conns.join_next() => {}
+            Some(ended) = conns.join_next() => {
+                // Tasks do not panic; if one did, its address keeps the place.
+                if let Ok(address) = ended {
+                    if let Entry::Occupied(mut open) = sockets.entry(address) {
+                        *open.get_mut() -= 1;
+                        if *open.get() == 0 {
+                            open.remove();
+                        }
+                    }
+                }
+            }
             accepted = listener.accept(), if conns.len() < MAX_CONNECTIONS => match accepted {
                 Ok((stream, peer)) => {
+                    let address = network_of(peer.ip());
+                    let open = sockets.entry(address).or_default();
+                    // Behind a proxy all of them come from the proxy.
+                    if !behind_proxy && *open >= CONNECTIONS_PER_ADDRESS {
+                        continue;
+                    }
+                    *open += 1;
                     next_conn += 1;
-                    conns.spawn(serve(stream, peer, next_conn, behind_proxy, events.clone()));
+                    let served = serve(stream, peer, next_conn, behind_proxy, events.clone());
+                    conns.spawn(async move {
+                        served.await;
+                        address
+                    });
                 }
                 Err(error) => {
                     // Most likely out of file handles. Trying at once would only spin.

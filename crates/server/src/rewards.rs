@@ -4,8 +4,9 @@ use protocol::{
     Reward, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, MIN_PAID_PLIES, PAID_MATCHES_PER_DAY,
 };
 
-/// Two players could otherwise trade wins by rematches all day.
-pub const PAID_MATCHES_PER_PAIR: u32 = 3;
+/// Matches of the same two players that pay and change ratings on one day. They
+/// could otherwise trade wins by rematches all day.
+pub const COUNTED_MATCHES_PER_PAIR: u32 = 3;
 
 /// Everything that decides the reward of one player.
 #[derive(Clone, Copy, Debug)]
@@ -25,7 +26,7 @@ pub fn reward(case: Case) -> Reward {
     if case.plies < MIN_PAID_PLIES
         || case.abandoned
         || case.paid_today >= PAID_MATCHES_PER_DAY
-        || case.pair_today >= PAID_MATCHES_PER_PAIR
+        || case.pair_today >= COUNTED_MATCHES_PER_PAIR
     {
         return Reward::default();
     }
@@ -48,7 +49,7 @@ mod tests {
             won: true,
             abandoned: false,
             paid_today: PAID_MATCHES_PER_DAY - 1,
-            pair_today: PAID_MATCHES_PER_PAIR - 1,
+            pair_today: COUNTED_MATCHES_PER_PAIR - 1,
             won_today: false,
         };
         assert_eq!(reward(win).total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);
@@ -58,7 +59,7 @@ mod tests {
             Case { plies: MIN_PAID_PLIES - 1, ..win },
             Case { won: false, abandoned: true, ..win },
             Case { paid_today: PAID_MATCHES_PER_DAY, ..win },
-            Case { pair_today: PAID_MATCHES_PER_PAIR, ..win },
+            Case { pair_today: COUNTED_MATCHES_PER_PAIR, ..win },
         ] {
             assert_eq!(reward(nothing).total(), 0, "{nothing:?}");
         }

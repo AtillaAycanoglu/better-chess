@@ -283,7 +283,8 @@ impl Ui {
     /// Hides the mouse from everything drawn until [`Ui::uncover`], when it
     /// is over `area`. For a panel that is drawn later, on top.
     pub fn cover(&mut self, area: Rect) {
-        if self.hover(area) {
+        // What is being dragged stays under the hand of the player.
+        if self.hover(area) && (self.pressed || !self.down) {
             self.covered = Some((self.mouse, self.pressed));
             self.mouse = Vec2::splat(-1e4);
             self.pressed = false;

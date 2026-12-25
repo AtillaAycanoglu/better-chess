@@ -161,11 +161,17 @@ async fn main() {
             View::Match(s, finished) => {
                 if let Some(done) = s.frame(&mut ui, &art, &mut net) {
                     // Saved at once, in case the game is closed during the ending.
-                    if let Err(error) = history.add(done.record.clone()) {
-                        eprintln!("could not save the match: {error}");
-                        ui.toast("This match could not be saved");
+                    let mut news = News::default();
+                    if !history.has_online(done.record.online) {
+                        if let Err(error) = history.add(done.record.clone()) {
+                            eprintln!("could not save the match: {error}");
+                            ui.toast("This match could not be saved");
+                        }
+                        news = player.add(&done.record);
                     }
-                    let mut news = player.add(&done.record);
+                    if let Some(id) = done.record.online {
+                        net.send(ClientMessage::ResultSeen { id });
+                    }
                     let over = net.current.as_ref().and_then(|m| m.over.as_ref());
                     if let (true, Some(over)) = (s.is_online(), over) {
                         news.change = over.rating.map(Into::into);
@@ -196,7 +202,7 @@ async fn main() {
             Some(Screen::Online) => view = View::Online(Online::new()),
             Some(Screen::OnlineMatch) => {
                 if let Some(current) = &net.current {
-                    let screen = MatchScreen::online(&profile, &net, current);
+                    let screen = MatchScreen::online(&dressed, &net, current);
                     view = View::Match(Box::new(screen), None);
                 }
             }
@@ -260,7 +266,7 @@ async fn main() {
         if is_quit_requested() {
             let warning = match &view {
                 _ if if_left.is_some() => Some("Closing now counts as a loss.".to_owned()),
-                View::Match(s, None) if s.is_online() => Some(format!(
+                View::Match(s, None) if s.is_online() && !net.is_first_moves() => Some(format!(
                     "You lose this match unless you are back in {RECONNECT_SECONDS} seconds."
                 )),
                 _ => None,

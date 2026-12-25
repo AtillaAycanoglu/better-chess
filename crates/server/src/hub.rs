@@ -29,7 +29,11 @@ const SILENCE_MS: u64 = 3 * PING_SECONDS as u64 * 1000;
 const MESSAGE_MS: u64 = 200;
 const BUDGET_MS: u64 = 40 * MESSAGE_MS;
 
-const CONNECTIONS_PER_ADDRESS: usize = 64;
+pub const CONNECTIONS_PER_ADDRESS: usize = 64;
+/// Every new connection takes this from a budget of its address, so that
+/// connecting again and again does not get around `BUDGET_MS`.
+const CONNECT_MS: u64 = 1_000;
+const CONNECT_BUDGET_MS: u64 = CONNECTIONS_PER_ADDRESS as u64 * CONNECT_MS;
 /// New accounts from one address within `NEWCOMER_WINDOW_MS`.
 const NEWCOMERS_PER_ADDRESS: u32 = 20;
 const NEWCOMER_WINDOW_MS: u64 = 60 * 60 * 1000;
@@ -42,7 +46,7 @@ const GAP_PER_SECOND: u64 = 20;
 const ANY_GAP_MS: u64 = 30_000;
 
 /// How long a result waits for a player who missed it.
-const KEEP_RESULT_MS: u64 = 10 * 60 * 1000;
+const KEEP_RESULT_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// The time is handed in, so that tests need not wait.
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +112,8 @@ pub struct Hub {
     stale: HashSet<PlayerId>,
     /// When the window of each address began, and accounts made since.
     newcomers: HashMap<IpAddr, (u64, u32)>,
+    /// What each address has used of its `CONNECT_BUDGET_MS`, and when that was.
+    connected: HashMap<IpAddr, (u64, u64)>,
     out: Vec<Out>,
 }
 
@@ -129,6 +135,7 @@ impl Hub {
             changed: HashSet::new(),
             stale: HashSet::new(),
             newcomers: HashMap::new(),
+            connected: HashMap::new(),
             out: Vec::new(),
         })
     }
@@ -142,12 +149,24 @@ impl Hub {
 
     pub fn connect(&mut self, conn: ConnId, address: IpAddr, now: Now) {
         let address = network_of(address);
-        if self.conns.values().filter(|c| c.address == address).count() >= CONNECTIONS_PER_ADDRESS {
+        let open = self.conns.values().filter(|c| c.address == address).count();
+        if !self.may_connect(address, now) || open >= CONNECTIONS_PER_ADDRESS {
             self.out.push(Out::Close(conn));
             return;
         }
         let new = Conn { address, player: None, opened: now.ms, heard: now.ms, budget: BUDGET_MS };
         self.conns.insert(conn, new);
+    }
+
+    fn may_connect(&mut self, address: IpAddr, now: Now) -> bool {
+        let (used, since) = self.connected.entry(address).or_insert((0, now.ms));
+        *used = used.saturating_sub(now.ms - *since);
+        *since = now.ms;
+        let may = *used + CONNECT_MS <= CONNECT_BUDGET_MS;
+        if may {
+            *used += CONNECT_MS;
+        }
+        may
     }
 
     /// The connection is gone. Unknown ones are ignored.
@@ -317,6 +336,7 @@ impl Hub {
             self.settle(id, now);
         }
         self.forget_old_results(now);
+        self.connected.retain(|_, (used, since)| now.ms - *since < *used);
         self.newcomers.retain(|_, (since, _)| now.ms - *since < NEWCOMER_WINDOW_MS);
 
         if let Err(error) = self.pair_searches(now).and_then(|()| self.spread_changes()) {
@@ -328,12 +348,6 @@ impl Hub {
 
     fn handle(&mut self, player: PlayerId, message: ClientMessage, now: Now) -> Result<()> {
         use ClientMessage as C;
-        if let Some(room) = self.room_of(player) {
-            let color = room.color_of(player);
-            if let Some(over) = &mut room.over {
-                over.seen[color.index()] = true;
-            }
-        }
         match message {
             // The first one was handled in `receive`.
             C::Hello { .. } => self.problem(player, Problem::InvalidRequest),
@@ -351,15 +365,20 @@ impl Hub {
             }
             C::AddFriend { code } => self.add_friend(player, &code, now)?,
             C::AnswerFriend { player: asker, accept } => {
-                if let Err(problem) = self.db.answer_friend(player, asker, accept, now.unix)? {
-                    self.problem(player, problem);
+                match self.db.answer_friend(player, asker, accept, now.unix)? {
+                    Ok(()) => self.stale.extend([player, asker]),
+                    Err(problem) => {
+                        self.problem(player, problem);
+                        self.stale.insert(player);
+                    }
                 }
-                self.stale.extend([player, asker]);
             }
             C::RemoveFriend { player: friend } => {
-                self.db.remove_friend(player, friend)?;
-                self.end_invites_between(player, friend);
-                self.stale.extend([player, friend]);
+                if self.db.remove_friend(player, friend)? {
+                    self.end_invites_between(player, friend);
+                    self.stale.insert(friend);
+                }
+                self.stale.insert(player);
             }
             C::Invite { friend, minutes, side } => self.invite(player, friend, minutes, side)?,
             C::CancelInvite => {
@@ -379,6 +398,14 @@ impl Hub {
                 }
             }
             C::Rematch { id } => self.rematch(player, id, now)?,
+            C::ResultSeen { id } => {
+                if let Some(room) = self.room_of(player).filter(|room| room.id == id) {
+                    let color = room.color_of(player);
+                    if let Some(over) = &mut room.over {
+                        over.seen[color.index()] = true;
+                    }
+                }
+            }
             C::LeaveMatch { id } => {
                 if self.seated.get(&player) == Some(&id) {
                     self.leave_finished(player);
@@ -748,6 +775,7 @@ impl Hub {
                 moves: room.uci_moves(),
                 winner,
                 reason,
+                away: room.away.map(|since| since.is_some()),
                 started: room.started,
                 ended: now.unix,
             };
@@ -842,7 +870,7 @@ impl Hub {
 
 /// The part of an address that belongs to one household: all of an IPv4
 /// address, but only the first half of an IPv6 one.
-fn network_of(address: IpAddr) -> IpAddr {
+pub fn network_of(address: IpAddr) -> IpAddr {
     match address.to_canonical() {
         IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) >> 64 << 64).into()),
         v4 => v4,

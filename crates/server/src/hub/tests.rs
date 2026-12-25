@@ -16,12 +16,12 @@ const SCHOLARS_MATE: [&str; 7] = ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6"
 const LONG_WIN: [&str; 11] =
     ["e2e4", "e7e5", "a2a3", "a7a6", "h2h3", "h7h6", "d1f3", "b8c6", "f1c4", "a6a5", "f3f7"];
 
-/// A hub with a clock that only moves when told to, and everybody's mail.
 /// The default one if `name` breaks the rules.
 fn identity(name: &str) -> Identity {
     Identity { name: Name::new(name).unwrap_or_default(), ..Identity::default() }
 }
 
+/// A hub with a clock that only moves when told to, and everybody's mail.
 struct World {
     hub: Hub,
     now: Now,
@@ -604,6 +604,35 @@ fn draws_by_agreement() {
     w.expect_over(&players, None, EndReason::Agreement);
 }
 
+#[test]
+fn an_offer_outlives_the_move_of_its_side() {
+    let mut w = World::new();
+    let (players, id) = w.rated(3);
+    let [white, black] = &players;
+    w.play(&players, id, &["e2e4", "e7e5"]);
+    w.send(white, C::OfferDraw { id });
+    w.send(white, C::Move { id, ply: 2, uci: "g1f3".into() });
+    w.send(black, C::OfferDraw { id });
+    w.expect_over(&players, None, EndReason::Agreement);
+}
+
+#[test]
+fn connecting_again_and_again_is_limited() {
+    let mut w = World::new();
+    let address = IpAddr::from([10, 0, 0, 1]);
+    let mut connect = |conn: ConnId, now: Now| {
+        w.hub.connect(conn, address, now);
+        let refused = w.hub.take_output() == [Out::Close(conn)];
+        w.hub.disconnect(conn, now);
+        !refused
+    };
+    let now = Now { ms: 0, unix: NOON };
+    let let_in = (0..200).filter(|&conn| connect(conn, now)).count();
+    assert_eq!(let_in, CONNECTIONS_PER_ADDRESS);
+    assert!(connect(200, Now { ms: CONNECT_MS, ..now }));
+    assert!(!connect(201, Now { ms: CONNECT_MS, ..now }));
+}
+
 // ---------- Lost connections.
 
 #[test]
@@ -642,7 +671,7 @@ fn staying_away_loses() {
     assert_eq!(won.reward.total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);
     assert_eq!(mail[over + 1], S::RematchOff { id });
 
-    // The result waits for the loser, who then hears it only once.
+    // The result waits for the loser until it has arrived.
     w.rejoin(&mut white);
     let mail = w.read(&white);
     let [S::Welcome { playing, account, .. }, S::MatchStarted { state }, S::MatchOver { over }, S::RematchOff { .. }] =
@@ -652,7 +681,12 @@ fn staying_away_loses() {
     };
     assert_eq!((*playing, state.id, over.reason), (Some(id), id, EndReason::Abandoned));
     assert_eq!((account.crowns, over.reward), (START_CROWNS, Reward::default()));
+    // A ping may have crossed the result on its way.
     w.send(&white, C::Ping);
+    w.lose(&white);
+    w.rejoin(&mut white);
+    assert_eq!(w.read(&white).len(), 4);
+    w.send(&white, C::ResultSeen { id });
     w.lose(&white);
     w.rejoin(&mut white);
     assert_eq!(w.read(&white).len(), 1);

@@ -233,6 +233,8 @@ pub fn sample_history() -> Vec<MatchRecord> {
             let entry = entry.as_bytes();
             let (moves, outcome) = games[usize::from(entry[0] - b'a')];
             MatchRecord {
+                left: false,
+                online: None,
                 ended: now() - (count - i) * 5 * 86_400,
                 rival: Rival::Computer(Level::ALL[usize::from(entry[2] - b'0')]),
                 player: if entry[1] == b'W' { Color::White } else { Color::Black },

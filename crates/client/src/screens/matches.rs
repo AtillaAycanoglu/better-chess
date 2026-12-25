@@ -324,6 +324,8 @@ pub fn strength(rival: &Rival) -> Option<String> {
 pub fn ending(record: &MatchRecord, rival: &str) -> String {
     match (record.outcome, record.won() == Some(true)) {
         (Outcome::Checkmate { .. }, _) => "Checkmate".to_owned(),
+        (Outcome::Resignation { .. }, true) if record.left => format!("{rival} left"),
+        (Outcome::Resignation { .. }, false) if record.left => "You left".to_owned(),
         (Outcome::Resignation { .. }, true) => format!("{rival} resigned"),
         (Outcome::Resignation { .. }, false) => "You resigned".to_owned(),
         (Outcome::TimeOut { .. }, true) => format!("{rival} ran out of time"),
@@ -414,6 +416,8 @@ mod tests {
 
     fn record(rival: Rival, player: Side, outcome: Outcome) -> MatchRecord {
         MatchRecord {
+            left: false,
+            online: None,
             ended: 0,
             rival,
             player,

@@ -33,7 +33,7 @@
 - Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
 - Çevrimiçi maç kuralları: ilk hamle için 45 saniye, kopan oyuncuya 60 saniye, iki taraf da oynamadan biten maç sayılmaz.
 - Crowns yalnızca tanımadığın rakiple kazanılır. Terk eden en az 10 yarım hamle oynandıysa bitirme ödülünü alır,
-  bağlantısı kopup dönmeyen almaz. Aynı iki oyuncunun günde ilk 3 maçı öder, bir oyuncuya günde en çok 20 maç öder.
+  bağlantısı kopup dönmeyen almaz. Aynı iki oyuncunun günde ilk 3 maçı öder ve puanı değiştirir, bir oyuncuya günde en çok 20 maç öder.
 
 ## Teknik seçimler (Claude yaptı)
 

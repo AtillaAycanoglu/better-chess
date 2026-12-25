@@ -272,6 +272,11 @@ pub enum ClientMessage {
         id: MatchId,
     },
     /// You left the result screen, so a rematch is off.
+    /// The result of this match has arrived and is saved. Until then the server
+    /// sends it again to every new connection.
+    ResultSeen {
+        id: MatchId,
+    },
     LeaveMatch {
         id: MatchId,
     },

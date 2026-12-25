@@ -274,13 +274,18 @@ impl MatchScreen {
                     None => Sound::Draw,
                 };
                 ui.play(sound, BANNER_TIME - audio::LATENCY);
-                finished = Some(FinishedMatch::new(
+                let mut done = FinishedMatch::new(
                     self.game.clone(),
                     self.player,
                     self.rival(),
                     self.minutes,
                     self.played as u32,
-                ));
+                );
+                if let Opponent::Online(rival) = &self.opponent {
+                    done.record.left = rival.abandoned;
+                    done.record.online = Some(rival.id);
+                }
+                finished = Some(done);
             }
             self.ended += dt;
             self.draw_ending(ui);
@@ -308,6 +313,8 @@ impl MatchScreen {
             minutes: self.minutes,
             seconds: self.played as u32,
             outcome: Outcome::Resignation { winner: self.player.other() },
+            left: true,
+            online: None,
             moves: self.game.moves().iter().map(|m| m.mv).collect(),
         })
     }

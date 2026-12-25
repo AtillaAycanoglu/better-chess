@@ -359,6 +359,11 @@ impl Net {
         self.events.pop_front()
     }
 
+    /// Whether leaving the match now would cost nothing.
+    pub fn is_first_moves(&self) -> bool {
+        self.current.as_ref().is_some_and(OnlineMatch::waits_for_first_moves)
+    }
+
     /// Forgets a finished match and tells the rival that you moved on.
     pub fn leave_match(&mut self) {
         if let Some(current) = self.current.take_if(|m| m.over.is_some()) {
@@ -505,7 +510,11 @@ impl Net {
                     current.resumed = false;
                     // The side to move now is not the one that has moved.
                     current.may_offer |= current.game.board().side_to_move() != current.you;
-                    current.draw_offer = None;
+                    // An offer stands until the other side moves.
+                    let moved = current.game.board().side_to_move().other();
+                    if current.draw_offer == Some(moved.other()) {
+                        current.draw_offer = None;
+                    }
                     current.draw_declined = false;
                 } else {
                     eprintln!("the server sent an impossible move: {uci}");
@@ -540,9 +549,6 @@ impl Net {
             S::MatchOver { over } => {
                 if let Some(current) = self.playing(over.id) {
                     current.finish(over);
-                    // Any message tells the server that the result has arrived.
-                    // Otherwise it would send it again to the next connection.
-                    self.send(ClientMessage::Ping);
                 }
             }
             S::RematchOffered { id } => {

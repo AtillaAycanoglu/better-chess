@@ -1,7 +1,7 @@
 //! Everything that outlives the server, in one SQLite file.
 
 use crate::random;
-use crate::rewards::{reward, Case};
+use crate::rewards::{reward, Case, COUNTED_MATCHES_PER_PAIR};
 use chess_core::Color;
 use protocol::{
     Account, EndReason, Item, MatchId, PlayerCard, PlayerId, Problem, RatingChange, Reward,
@@ -21,6 +21,8 @@ const MIGRATIONS: [&str; 1] = [include_str!("schema.sql")];
 const MAX_FRIENDS: u32 = 100;
 /// Unanswered requests, counted for the sender and for the receiver.
 const MAX_REQUESTS: u32 = 50;
+/// Seconds until an unanswered request is forgotten.
+const KEEP_REQUEST: u64 = 30 * DAY;
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -54,6 +56,8 @@ pub struct Finished {
     pub moves: Vec<String>,
     pub winner: Option<Color>,
     pub reason: EndReason,
+    /// Whose connection was gone at the end.
+    pub away: [bool; 2],
     pub started: u64,
     pub ended: u64,
 }
@@ -242,6 +246,10 @@ impl Db {
             return Ok(Ok(Asked::Accepted(to)));
         }
         if !has_asked(&tx, from, to)? {
+            tx.execute(
+                "DELETE FROM friend_requests WHERE asked < ?1",
+                [now.saturating_sub(KEEP_REQUEST)],
+            )?;
             let sent = count(&tx, "friend_requests WHERE sender = ?1", from)?;
             let waiting = count(&tx, "friend_requests WHERE receiver = ?1", to)?;
             if friend_count(&tx, from)? >= MAX_FRIENDS
@@ -281,16 +289,17 @@ impl Db {
         Ok(Ok(()))
     }
 
-    /// Ends a friendship, or takes back a request.
-    pub fn remove_friend(&mut self, a: PlayerId, b: PlayerId) -> Result<()> {
+    /// Ends a friendship, or takes back a request. Returns whether there was one.
+    pub fn remove_friend(&mut self, a: PlayerId, b: PlayerId) -> Result<bool> {
         let tx = self.conn.transaction()?;
-        tx.execute(
+        let friends = tx.execute(
             "DELETE FROM friends
              WHERE (player = ?1 AND friend = ?2) OR (player = ?2 AND friend = ?1)",
             [a, b],
         )?;
-        forget_requests(&tx, a, b)?;
-        tx.commit()
+        let requests = forget_requests(&tx, a, b)?;
+        tx.commit()?;
+        Ok(friends + requests > 0)
     }
 
     // ---------- Crowns.
@@ -359,21 +368,28 @@ impl Db {
                 None => Score::Draw,
                 Some(Color::Black) => Score::Loss,
             };
-            let (white, black) = ranking::play(&mut white, &mut black, score, ended);
             let pair_today = rated_today(&tx, players, ended)?;
+            // More would let two players push one of them up the ladder.
+            let counts = pair_today < COUNTED_MATCHES_PER_PAIR;
+            let changes = counts.then(|| ranking::play(&mut white, &mut black, score, ended));
+            let (white, black) = changes.unzip();
             for (color, change) in [(Color::White, white), (Color::Black, black)] {
                 let (i, player) = (color.index(), players[color.index()]);
-                tx.execute(
-                    "UPDATE players SET standing = ?2 WHERE id = ?1",
-                    params![player, change.after.encode()],
-                )?;
-                settled[i].rating = Some(change.into());
+                if let Some(change) = change {
+                    tx.execute(
+                        "UPDATE players SET standing = ?2 WHERE id = ?1",
+                        params![player, change.after.encode()],
+                    )?;
+                    settled[i].rating = Some(change.into());
+                }
                 let won = finished.winner == Some(color);
                 let first_win = format!("first-win/{player}/{}", ended / DAY);
                 let reward = reward(Case {
                     plies: finished.moves.len(),
                     won,
-                    abandoned: !won && finished.reason == EndReason::Abandoned,
+                    abandoned: !won
+                        && (finished.reason == EndReason::Abandoned
+                            || finished.reason == EndReason::TimeOut && finished.away[i]),
                     paid_today: tx.query_row(
                         "SELECT count(*) FROM ledger
                          WHERE player = ?1 AND reason = 'finish' AND at >= ?2",
@@ -554,13 +570,12 @@ fn befriend(tx: &Transaction, a: PlayerId, b: PlayerId, now: u64) -> Result<bool
     Ok(true)
 }
 
-fn forget_requests(tx: &Transaction, a: PlayerId, b: PlayerId) -> Result<()> {
+fn forget_requests(tx: &Transaction, a: PlayerId, b: PlayerId) -> Result<usize> {
     tx.execute(
         "DELETE FROM friend_requests
          WHERE (sender = ?1 AND receiver = ?2) OR (sender = ?2 AND receiver = ?1)",
         [a, b],
-    )?;
-    Ok(())
+    )
 }
 
 #[cfg(test)]
@@ -590,6 +605,7 @@ mod tests {
             moves: vec!["e2e4".into(); 20],
             winner: Some(Color::White),
             reason: EndReason::Checkmate,
+            away: [false; 2],
             started: ended - 60,
             ended,
         }
@@ -742,7 +758,7 @@ mod tests {
             assert_eq!(white.reward.finish > 0, pays, "match {id}");
             assert_eq!(white.reward.first_win > 0, id == 2);
             assert_eq!(black.reward.finish > 0, pays);
-            assert!(white.rating.is_some());
+            assert_eq!(white.rating.is_some(), pays);
         }
         let [white, _] = db.record(&won_by_white(5, p[0], p[1], NOON + DAY)).unwrap();
         assert_eq!(white.reward.total(), CROWNS_FINISH + CROWNS_WIN + CROWNS_FIRST_WIN);

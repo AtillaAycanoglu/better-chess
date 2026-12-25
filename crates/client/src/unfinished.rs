@@ -89,6 +89,8 @@ mod tests {
 
     fn record(moves: &str) -> MatchRecord {
         MatchRecord {
+            left: false,
+            online: None,
             ended: 100,
             rival: Rival::Computer(Level::Rook),
             player: Color::White,

@@ -45,7 +45,7 @@ pub struct Over {
     pub at: u64,
     /// What each player was or will be told.
     pub told: [MatchOver; 2],
-    /// Whether the player has been heard from since, so knows the result.
+    /// Whether the player's client has the result.
     pub seen: [bool; 2],
     pub wants_rematch: [bool; 2],
     /// Somebody has left, so there will be no rematch.
@@ -160,7 +160,12 @@ impl Room {
         }
         self.clocks = left;
         self.turn_since = now;
-        self.draw_offer = None;
+        // An offer stands until the other side answers or moves. If it ended with
+        // the move of the side that made it, an acceptance already on its way
+        // would turn into a new offer.
+        if self.draw_offer == Some(color.other()) {
+            self.draw_offer = None;
+        }
         self.may_offer[color.index()] = true;
         true
     }

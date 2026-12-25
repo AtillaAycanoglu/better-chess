@@ -7,6 +7,8 @@
 //! ended=1798147294  rival=computer:knight  side=white  minutes=10  seconds=312  result=checkmate:white  moves=e2e4 e7e5
 //! ```
 //!
+//! `left=yes` marks a match that ended because one side did not come back, and
+//! `online=` has the server's number of a match. Both can be missing.
 //! Fields with an unknown name are ignored, so other versions of the game can
 //! add their own. A line that lacks a field above or is damaged is skipped.
 
@@ -45,6 +47,10 @@ pub struct MatchRecord {
     /// How long the match took.
     pub seconds: u32,
     pub outcome: Outcome,
+    /// The loser did not resign but left and never came back.
+    pub left: bool,
+    /// The server's number of an online match.
+    pub online: Option<u64>,
     pub moves: Vec<Move>,
 }
 
@@ -76,6 +82,8 @@ impl FinishedMatch {
             minutes,
             seconds,
             outcome: game.outcome().expect("the match is over"),
+            left: false,
+            online: None,
             moves: game.moves().iter().map(|m| m.mv).collect(),
         };
         FinishedMatch { game, record }
@@ -199,16 +207,22 @@ impl MatchRecord {
 
     pub fn to_line(&self) -> String {
         let moves: Vec<String> = self.moves.iter().map(Move::to_string).collect();
-        [
+        let mut fields = vec![
             format!("ended={}", self.ended),
             format!("rival={}", self.rival.to_text()),
             format!("side={}", color_text(self.player)),
             format!("minutes={}", self.minutes.map_or("none".to_owned(), |m| m.to_string())),
             format!("seconds={}", self.seconds),
             format!("result={}", outcome_text(self.outcome)),
-            format!("moves={}", moves.join(" ")),
-        ]
-        .join("\t")
+        ];
+        if self.left {
+            fields.push("left=yes".to_owned());
+        }
+        if let Some(id) = self.online {
+            fields.push(format!("online={id}"));
+        }
+        fields.push(format!("moves={}", moves.join(" ")));
+        fields.join("\t")
     }
 
     pub fn parse(line: &str) -> Option<MatchRecord> {
@@ -226,6 +240,8 @@ impl MatchRecord {
             minutes,
             seconds: field("seconds")?.parse().ok()?,
             outcome: parse_outcome(field("result")?)?,
+            left: field("left") == Some("yes"),
+            online: field("online").and_then(|id| id.parse().ok()),
             moves: field("moves")?
                 .split_whitespace()
                 .map(Move::parse_uci)
@@ -254,6 +270,12 @@ impl History {
     /// Oldest first.
     pub fn records(&self) -> &[MatchRecord] {
         &self.records
+    }
+
+    /// Whether the online match with this number is here. A server repeats a
+    /// result when it cannot know that it has arrived.
+    pub fn has_online(&self, id: Option<u64>) -> bool {
+        id.is_some() && self.records.iter().any(|r| r.online == id)
     }
 
     /// Adds a match and saves it. It counts for this run even when saving fails.
@@ -314,6 +336,11 @@ mod tests {
         }
         let none = MatchRecord { minutes: None, ..examples()[0].record.clone() };
         assert_eq!(MatchRecord::parse(&none.to_line()), Some(none));
+        let left = MatchRecord { left: true, online: Some(7), ..examples()[1].record.clone() };
+        let history = History::parse(&left.to_line());
+        assert_eq!(history.records(), [left]);
+        assert!(history.has_online(Some(7)) && !history.has_online(Some(8)));
+        assert!(!History::parse(&examples()[0].record.to_line()).has_online(None));
     }
 
     #[test]
