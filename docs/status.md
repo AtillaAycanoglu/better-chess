@@ -95,7 +95,8 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 - Linux sürümünde gerçek fare tıklamalarıyla beyaz ve siyah tarafta mata kadar maçlar oynandı.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
 - Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,
-  kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. İnternet üzerinden denenmedi.
+  kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. Süre bitmesi ve kabul edilen beraberlik de denendi.
+  Windows sürümünde iki pencere Wine altında sunucuyla eşleşti. İnternet üzerinden ve gerçek Windows'ta denenmedi.
 - Pawn ve Knight tek kalan şaha karşı 100'er konumda denendi: vezirle 100, kaleyle 99, tek piyonla 97 galibiyet.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 357,5/400, Rook-Knight 388/400, Queen-Rook 199,5/200, King-Queen 39,5/40.
