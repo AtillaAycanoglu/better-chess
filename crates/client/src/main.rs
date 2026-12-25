@@ -124,6 +124,9 @@ async fn main() {
         if let Some(other) = leave_dead_match(&mut ui, &mut net, &view) {
             view = other;
         }
+        if !matches!(view, View::Loading(_)) && std::mem::take(&mut left_match) {
+            ui.toast("The match you left was counted as a loss");
+        }
         let show_search = !matches!(view, View::Online(_));
         let show_notices = !matches!(view, View::Loading(_) | View::Match(..));
         if show_notices {
@@ -152,9 +155,6 @@ async fn main() {
                     && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
                 if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
                     view = first_view(&profile, &wardrobe, &history);
-                    if std::mem::take(&mut left_match) {
-                        ui.toast("The match you left was counted as a loss");
-                    }
                 }
                 None
             }

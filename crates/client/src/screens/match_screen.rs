@@ -506,7 +506,7 @@ impl MatchScreen {
 
     /// Selecting and moving, both by two clicks and by dragging.
     fn board_input(&mut self, ui: &mut Ui) {
-        if is_mouse_button_pressed(MouseButton::Right) || is_key_pressed(KeyCode::Escape) {
+        if cancelled() {
             self.clear_input();
         }
         if !self.can_move() {
@@ -631,7 +631,7 @@ impl MatchScreen {
                 return;
             }
         }
-        if ui.pressed || is_key_pressed(KeyCode::Escape) {
+        if ui.pressed || cancelled() {
             self.clear_input();
         }
     }
@@ -835,6 +835,11 @@ impl MatchScreen {
             ui.text_mid(label, cx, cy, 96.0, Weight::BlackItalic, front, Align::Center);
         }
     }
+}
+
+/// Whether the player wants to put the piece down.
+fn cancelled() -> bool {
+    is_mouse_button_pressed(MouseButton::Right) || is_key_pressed(KeyCode::Escape)
 }
 
 /// The most urgent thing to know about the match, if there is one.
