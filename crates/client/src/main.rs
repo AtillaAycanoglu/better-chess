@@ -108,6 +108,9 @@ async fn main() {
     loop {
         ui.begin_frame();
         net.update();
+        if let Some(account) = &net.account {
+            player.online = net.is_online().then_some(account.card.standing);
+        }
         wardrobe.update(&net, &mut ui);
         // What the player sees: the saved looks, without those not owned.
         let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..profile };

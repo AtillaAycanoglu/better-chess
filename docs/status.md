@@ -32,6 +32,7 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 - Rank sistemi: 5 yerleştirme maçı, yedi kademe (Squire, Duelist, Vanguard, Warden, Champion, Warlord, Sovereign),
   üç aylık sezonlar. Bilgisayara karşı ve çevrimiçi rank ayrı tutuluyor;
   çevrimiçi olanı sunucu hesaplıyor. Kurallar iki tarafta da `crates/ranking` içinden geliyor.
+  Profilin RANK sayfası çevrimiçi rank varsa ONLINE ve COMPUTER arasında geçiş gösterir.
 - Profil: ad, 12 avatar, 8 renk, 10 çerçeve, 17 unvan, 6 afiş; istatistikler, puan grafiği, 16 başarım.
   Kilitli olanlar rank ya da başarımla açılıyor. Kimlik `identity.txt` dosyasında; rank, istatistik ve başarımlar
   her açılışta maç kaydından yeniden hesaplanıyor.

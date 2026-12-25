@@ -22,7 +22,7 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 
 `BC_SCREEN` değerleri: `loading`, `welcome`, `home`, `computer`, `friend`, `online`, `collection`, `matches`,
 `review` (son maç), `settings`, `profile`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`. `BC_SAMPLE=1` profili
-uydurma maçlarla doldurur (yalnızca debug derlemesi).
+uydurma maçlarla doldurur, `BC_SAMPLE_ONLINE=1` buna uydurma bir çevrimiçi rank ekler (yalnızca debug derlemesi).
 Çevrimiçi oyun için `BC_SERVER=ws://127.0.0.1:7878` ile sunucunun adresi verilir. İki oyuncuyu aynı makinede denerken
 her birine ayrı `XDG_CONFIG_HOME` ver. `BC_NAME` oyuncunun adını değiştirir (yalnızca debug derlemesi).
 

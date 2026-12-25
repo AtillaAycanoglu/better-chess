@@ -28,8 +28,17 @@ enum Page {
     Customize,
 }
 
+/// Which of the player's two places is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ladder {
+    /// Falls back to the computer's while the server is not connected.
+    Online,
+    Computer,
+}
+
 pub struct ProfileScreen {
     page: Page,
+    ladder: Ladder,
     customize: customize::Customize,
     /// Seconds since the page was opened.
     time: f32,
@@ -37,7 +46,12 @@ pub struct ProfileScreen {
 
 impl ProfileScreen {
     pub fn new() -> ProfileScreen {
-        ProfileScreen { page: Page::Overview, customize: customize::Customize::new(), time: 0.0 }
+        ProfileScreen {
+            page: Page::Overview,
+            ladder: Ladder::Online,
+            customize: customize::Customize::new(),
+            time: 0.0,
+        }
     }
 
     /// Edits `player.identity`. The caller saves it.
@@ -82,7 +96,12 @@ impl ProfileScreen {
         }
         let next = match self.page {
             Page::Overview => overview::draw(ui, art, player, self.time),
-            Page::Rank => rank::draw(ui, art, player, self.time),
+            Page::Rank => {
+                if player.online.is_some() {
+                    self.ladder_switch(ui);
+                }
+                rank::draw(ui, art, player, self.shown_ladder(player), self.time)
+            }
             Page::Achievements => {
                 achievements::draw(ui, art, player, self.time);
                 None
@@ -93,6 +112,37 @@ impl ProfileScreen {
             }
         };
         nav::nav_bar(ui, net, Some(Tab::Profile)).or(next)
+    }
+
+    fn shown_ladder(&self, player: &Player) -> Ladder {
+        if player.online.is_some() {
+            self.ladder
+        } else {
+            Ladder::Computer
+        }
+    }
+
+    /// Two buttons at the right end of the page tabs.
+    fn ladder_switch(&mut self, ui: &mut Ui) {
+        let width = 128.0;
+        for (i, (ladder, label)) in
+            [(Ladder::Online, "ONLINE"), (Ladder::Computer, "COMPUTER")].into_iter().enumerate()
+        {
+            let x = PAGE.right() - (2 - i) as f32 * width;
+            let area = Rect::new(x, 262.0, width, 32.0);
+            let on = self.ladder == ladder;
+            ui.fill(area, if on { theme::SELECTED } else { theme::PANEL });
+            if on {
+                ui.border(area, 2.0, theme::ICE);
+            }
+            let color = if on || ui.hover(area) { theme::TEXT } else { theme::FAINT };
+            let c = area.center();
+            ui.text_mid(label, c.x, c.y, 19.0, Weight::Bold, color, Align::Center);
+            if ui.click(area) && !on {
+                self.ladder = ladder;
+                self.time = 0.0;
+            }
+        }
     }
 
     /// Banner, portrait, name, title and rank, from y 108 to 256.
@@ -125,11 +175,14 @@ impl ProfileScreen {
     }
 
     fn header_rank(&self, ui: &Ui, art: &Art, player: &Player) {
-        let standing = &player.standing;
+        let (standing, label) = match (self.shown_ladder(player), &player.online) {
+            (Ladder::Online, Some(online)) => (online, "ONLINE LADDER"),
+            _ => (&player.standing, "COMPUTER LADDER"),
+        };
         slanted(ui, Rect::new(872.0, 108.0, 408.0, 148.0), 37.0, 0.0, theme::BACKGROUND);
         art.emblems.rank(standing.rank, Rect::new(922.0, 127.0, 110.0, 110.0));
         let (x, width) = (1050.0, 190.0);
-        ui.text_mid("COMPUTER LADDER", x, 144.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
+        ui.text_mid(label, x, 144.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
         let (rank, below) = match standing.rank {
             Some(rank) => {
                 (rank.to_string(), format!("{} points", thousands(standing.rating.points())))
