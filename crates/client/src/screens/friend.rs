@@ -213,10 +213,7 @@ impl Friend {
             draw_empty_list(ui, art);
             return;
         }
-        if self.selected.is_none() {
-            let online = net.friends.iter().find(|f| f.presence == Presence::Online);
-            self.selected = online.map(|f| f.card.id);
-        }
+        self.selected = selection(self.selected, &net.friends);
         self.scroll_list(ui, rows.len());
 
         let mut message = None;
@@ -387,6 +384,14 @@ impl Friend {
     }
 }
 
+/// The friend that stays selected, or else the first one who can play. A
+/// selected friend may have ended the friendship.
+fn selection(selected: Option<PlayerId>, friends: &[Person]) -> Option<PlayerId> {
+    let known = selected.filter(|&id| friends.iter().any(|f| f.card.id == id));
+    let online = friends.iter().find(|f| f.presence == Presence::Online);
+    known.or(online.map(|f| f.card.id))
+}
+
 fn heading(ui: &Ui, text: &str, cy: f32) {
     ui.text_mid(text, RIGHT, cy, 24.0, Weight::Bold, theme::MUTED, Align::Left);
 }
@@ -481,7 +486,22 @@ fn waiting_picture(side: SideWish) -> Texture2D {
 
 #[cfg(test)]
 mod tests {
-    use super::CodeField;
+    use super::{selection, CodeField, Person, PlayerCard, Presence};
+    use ranking::{Identity, Season, Standing};
+
+    fn friend(id: u64, presence: Presence) -> Person {
+        let standing = Standing::new(Season::at(0));
+        Person { card: PlayerCard { id, identity: Identity::default(), standing }, presence }
+    }
+
+    #[test]
+    fn a_lost_friend_does_not_stay_selected() {
+        let friends = [friend(1, Presence::Offline), friend(2, Presence::Online)];
+        assert_eq!(selection(None, &friends), Some(2));
+        assert_eq!(selection(Some(1), &friends), Some(1));
+        assert_eq!(selection(Some(3), &friends), Some(2));
+        assert_eq!(selection(Some(3), &friends[..1]), None);
+    }
 
     fn typed(text: &str) -> CodeField {
         let mut field = CodeField::default();
