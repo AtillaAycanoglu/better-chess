@@ -85,6 +85,8 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 - Unvan, avatar ve çerçevelerin kazanılıp kazanılmadığını oyun denetliyor, sunucu denetlemiyor: bilgisayara karşı
   maçları göremiyor. Oyunu değiştiren biri çevrimiçinde kazanmadığı bir çerçeveyle görünebilir.
 - Sunucu yeniden başlarsa süren maçlar sonuçsuz kaybolur.
+- İki oyuncunun bağlantısı aynı anda koparsa ve ikisi de dönmezse beyaz kaybediyor. Kuralı kararlaştırılmadı.
+- Sunucunun diski dolarsa biten maçların sonucu yazılamaz ve kimse giriş yapamaz, yer açılınca düzelir.
 - Crowns paketleri satın alınamaz, Steam ödemesi bağlı değil.
 
 ## Denenenler
@@ -97,6 +99,8 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 - Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,
   kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. Süre bitmesi ve kabul edilen beraberlik de denendi.
   Windows sürümünde iki pencere Wine altında sunucuyla eşleşti. İnternet üzerinden ve gerçek Windows'ta denenmedi.
+- Sunucu aynı makinede kötü niyetli istemcilerle (bozuk ve dev mesajlar, sel, uydurma hamleler), dolu diskle, SIGTERM ve
+  `kill -9` ile, bir de aynı anda 200 maçla denendi: hamlelerin gecikmesi ortanca 0,4 ms, en çok 23 ms.
 - Pawn ve Knight tek kalan şaha karşı 100'er konumda denendi: vezirle 100, kaleyle 99, tek piyonla 97 galibiyet.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 357,5/400, Rook-Knight 388/400, Queen-Rook 199,5/200, King-Queen 39,5/40.
