@@ -5,8 +5,9 @@
 #
 #   tools/screenshot.sh <screen> <output prefix> [step ...]
 #
-# Screens: loading welcome home computer collection matches review settings
-#          profile match victory defeat draw
+# Screens: loading welcome home computer friend online collection matches review
+#          settings profile store crowns match victory defeat draw
+# BC_SERVER=ws://127.0.0.1:7878 connects the game to a running server.
 # Steps:   move X Y | click X Y | wait SECONDS | snap NAME
 #          type TEXT | key NAME, for example Return, BackSpace or ctrl+a
 #          wheel N turns the mouse wheel N notches down, or up if negative

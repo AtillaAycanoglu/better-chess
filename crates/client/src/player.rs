@@ -44,7 +44,8 @@ pub struct TrailPoint {
 /// What one match brought.
 #[derive(Clone, Debug, Default)]
 pub struct News {
-    /// The move on the ladder; only for matches against the computer.
+    /// The move on the ladder; against the computer, or online as
+    /// the server says.
     pub change: Option<Change>,
     /// The first time in this tier, which unlocks its frame.
     pub new_tier: Option<Tier>,
@@ -245,6 +246,8 @@ pub fn sample_history() -> Vec<MatchRecord> {
             let entry = entry.as_bytes();
             let (moves, outcome) = games[usize::from(entry[0] - b'a')];
             MatchRecord {
+                left: false,
+                online: None,
                 ended: now() - (count - i) * 5 * 86_400,
                 rival: Rival::Computer(Level::ALL[usize::from(entry[2] - b'0')]),
                 player: if entry[1] == b'W' { Color::White } else { Color::Black },

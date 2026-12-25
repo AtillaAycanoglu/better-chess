@@ -4,9 +4,10 @@
 //! or damaged fall back to the default on their own, so a file from another
 //! version of the game never costs the player the rest of the settings.
 
-use crate::screens::{MatchSetup, SideChoice};
+use crate::screens::{MatchSetup, OnlineSetup, SideChoice};
 use crate::theme::{EffectStyle, Loadout, BOARDS, PIECE_SETS};
 use chess_ai::Level;
+use protocol::SideWish;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
@@ -80,6 +81,7 @@ pub struct Profile {
     pub settings: Settings,
     pub loadout: Loadout,
     pub setup: MatchSetup,
+    pub online: OnlineSetup,
 }
 
 const SIZE_NAMES: [(&str, usize); 3] = [("1280x720", 0), ("1600x900", 1), ("1920x1080", 2)];
@@ -105,6 +107,10 @@ const SIDES: [(&str, SideChoice); 3] =
 const TIMES: [(&str, Option<u32>); 4] =
     [("none", None), ("5", Some(5)), ("10", Some(10)), ("30", Some(30))];
 
+const ONLINE_TIMES: [(&str, u32); 4] = [("3", 3), ("5", 5), ("10", 10), ("30", 30)];
+const WISHES: [(&str, SideWish); 3] =
+    [("white", SideWish::White), ("black", SideWish::Black), ("random", SideWish::Random)];
+
 /// Sets `target` to the value called `name`, if there is one.
 fn pick<T: Copy>(names: &[(&str, T)], name: &str, target: &mut T) {
     if let Some(&(_, value)) = names.iter().find(|(n, _)| *n == name) {
@@ -126,7 +132,7 @@ fn pick_volume(text: &str, target: &mut u8) {
 impl Profile {
     fn parse(text: &str) -> Profile {
         let mut profile = Profile::default();
-        let Profile { answered, settings: s, loadout, setup } = &mut profile;
+        let Profile { answered, settings: s, loadout, setup, online } = &mut profile;
         for line in text.lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             let value = value.trim();
@@ -157,6 +163,8 @@ impl Profile {
                 "rival" => pick(&LEVELS, value, &mut setup.level),
                 "side" => pick(&SIDES, value, &mut setup.side),
                 "minutes" => pick(&TIMES, value, &mut setup.minutes),
+                "online-minutes" => pick(&ONLINE_TIMES, value, &mut online.minutes),
+                "friend-side" => pick(&WISHES, value, &mut online.side),
                 _ => {}
             }
         }
@@ -164,7 +172,7 @@ impl Profile {
     }
 
     fn to_text(self) -> String {
-        let Profile { answered, settings: s, loadout, setup } = self;
+        let Profile { answered, settings: s, loadout, setup, online } = self;
         // Written only once it is a real answer, not the default.
         let skill = if answered { name_of(&SKILLS, s.skill) } else { String::new() };
         [
@@ -183,6 +191,8 @@ impl Profile {
             ("rival", name_of(&LEVELS, setup.level)),
             ("side", name_of(&SIDES, setup.side)),
             ("minutes", name_of(&TIMES, setup.minutes)),
+            ("online-minutes", name_of(&ONLINE_TIMES, online.minutes)),
+            ("friend-side", name_of(&WISHES, online.side)),
         ]
         .into_iter()
         .filter(|(_, value)| !value.is_empty())
@@ -245,6 +255,7 @@ mod tests {
             },
             loadout: Loadout { effect: EffectStyle::InkSplash, pieces: 2, board: 1 },
             setup: MatchSetup { level: Level::King, side: SideChoice::Random, minutes: None },
+            online: OnlineSetup { minutes: 3, side: SideWish::Black },
         }
     }
 

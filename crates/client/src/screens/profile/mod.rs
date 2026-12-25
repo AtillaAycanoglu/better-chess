@@ -10,6 +10,7 @@ pub(super) use achievements::draw_picture as achievement_picture;
 use super::Screen;
 use crate::art::Art;
 use crate::nav::{self, Tab};
+use crate::net::Net;
 use crate::player::Player;
 use crate::theme;
 use crate::ui::{Align, Ui, Weight};
@@ -54,7 +55,13 @@ impl ProfileScreen {
     }
 
     /// Edits `player.identity`. The caller saves it.
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, player: &mut Player) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        net: &Net,
+        player: &mut Player,
+    ) -> Option<Screen> {
         self.time += get_frame_time().min(1.0 / 30.0);
         self.header(ui, art, player);
         ui.fill(Rect::new(PAGE.x, 298.0, PAGE.w, 2.0), LINE);
@@ -104,7 +111,7 @@ impl ProfileScreen {
                 None
             }
         };
-        nav::nav_bar(ui, Some(Tab::Profile)).or(next)
+        nav::nav_bar(ui, net, Some(Tab::Profile)).or(next)
     }
 
     fn shown_ladder(&self, player: &Player) -> Ladder {

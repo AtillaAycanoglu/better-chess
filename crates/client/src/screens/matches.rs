@@ -6,6 +6,7 @@ use super::steps::{self, Repeat, Step};
 use super::{color_name, rival_name, Screen};
 use crate::art::Art;
 use crate::history::{FinishedMatch, History, MatchRecord, Rival};
+use crate::net::Net;
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use crate::{nav, nav::Tab};
@@ -127,11 +128,12 @@ impl Matches {
         &mut self,
         ui: &mut Ui,
         art: &Art,
+        net: &Net,
         history: &History,
         loadout: &Loadout,
     ) -> Option<Screen> {
         let records = history.records();
-        let mut next = nav::nav_bar(ui, Some(Tab::Matches));
+        let mut next = nav::nav_bar(ui, net, Some(Tab::Matches));
         let title = Weight::BlackItalic;
         ui.text_mid("MATCHES", 40.0, 168.0, 76.0, title, theme::TEXT, Align::Left);
         if records.is_empty() {
@@ -322,6 +324,8 @@ pub fn strength(rival: &Rival) -> Option<String> {
 pub fn ending(record: &MatchRecord, rival: &str) -> String {
     match (record.outcome, record.won() == Some(true)) {
         (Outcome::Checkmate { .. }, _) => "Checkmate".to_owned(),
+        (Outcome::Resignation { .. }, true) if record.left => format!("{rival} left"),
+        (Outcome::Resignation { .. }, false) if record.left => "You left".to_owned(),
         (Outcome::Resignation { .. }, true) => format!("{rival} resigned"),
         (Outcome::Resignation { .. }, false) => "You resigned".to_owned(),
         (Outcome::TimeOut { .. }, true) => format!("{rival} ran out of time"),
@@ -412,6 +416,8 @@ mod tests {
 
     fn record(rival: Rival, player: Side, outcome: Outcome) -> MatchRecord {
         MatchRecord {
+            left: false,
+            online: None,
             ended: 0,
             rival,
             player,

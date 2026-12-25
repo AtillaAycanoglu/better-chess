@@ -1,7 +1,7 @@
 # Better Chess
 
-Steam için efektli, özgün 2D satranç oyunu. Rust ve macroquad. Şu an bilgisayara karşı
-baştan sona maç oynanabilen bir prototip var.
+Steam için efektli, özgün 2D satranç oyunu. Rust ve macroquad. Bilgisayara karşı
+oynanıyor; çevrimiçi oyun ve mağaza kendi sunucusuyla çalışıyor, sunucu henüz yayında değil.
 
 Kod yazmadan önce oku:
 
@@ -20,9 +20,11 @@ BC_SCREEN=match cargo run    # bir ekranı doğrudan açar (yalnızca debug derl
 tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü alır
 ```
 
-`BC_SCREEN` değerleri: `loading`, `welcome`, `home`, `computer`, `collection`, `matches`, `review` (son maç), `settings`, `profile`, `match`, `victory`, `defeat`, `draw`.
-`BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi),
-`BC_SAMPLE_ONLINE=1` buna uydurma bir çevrimiçi rank ekler.
+`BC_SCREEN` değerleri: `loading`, `welcome`, `home`, `computer`, `friend`, `online`, `collection`, `matches`,
+`review` (son maç), `settings`, `profile`, `store`, `crowns`, `match`, `victory`, `defeat`, `draw`. `BC_SAMPLE=1` profili
+uydurma maçlarla doldurur, `BC_SAMPLE_ONLINE=1` buna uydurma bir çevrimiçi rank ekler (yalnızca debug derlemesi).
+Çevrimiçi oyun için `BC_SERVER=ws://127.0.0.1:7878` ile sunucunun adresi verilir. İki oyuncuyu aynı makinede denerken
+her birine ayrı `XDG_CONFIG_HOME` ver. `BC_NAME` oyuncunun adını değiştirir (yalnızca debug derlemesi).
 
 ## Kod yapısı
 
@@ -31,6 +33,9 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 - `crates/chess-ai`: bilgisayar rakibi. `choose_move` ayrı bir iş parçacığında çağrılır, `stop` ile durur.
 - `crates/ranking`: puan, kademe, sezon, istatistik, başarım ve oyuncu kimliği kuralları. Dosya, grafik ve ağ bilmez;
   istemci ve sunucu aynı kuralları kullanır.
+- `crates/protocol`: oyun ile sunucu arasındaki mesajlar, mağazanın ürünleri ve fiyatları, Crowns ödülleri.
+- `crates/server`: çevrimiçi oyunun sunucusu. Hamle, saat, sonuç, puan ve bakiyede son söz onun.
+  Çalıştırma ve kurulum [README](crates/server/README.md) dosyasında.
 - `crates/sounds`: bütün sesleri ve müziği hesaplar, WAV döndürür. Hazır ses dosyası yok.
 - `crates/client`: oyun penceresi.
   - `main.rs`: pencere ve ekranlar arası geçiş
@@ -39,8 +44,12 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
     `matches.txt` dosyasının biçimi başında yazılı
   - `screens/board.rs`: maç ve tekrar ekranlarının ortak çizimi (tahta, kayan taş, oyuncu şeritleri)
   - `emblems.rs`: avatar, çerçeve, afiş ve rank armaları. `text_input.rs`: yazı alanı
+  - `net.rs`: sunucu bağlantısı ve sunucunun son söyledikleri. Ekranlar alanlarını okur, `net.send` ile ister
+  - `notices.rs`: sunucudan gelen kısa mesajlar, davet ve arama paneli
   - `settings.rs`: ayarlar, görünüm ve son maç seçimi; diske kayıt
   - `audio.rs`: sesleri çalar. Ekranlar `ui.play(Sound::…, gecikme)` ile ister, `ui.click` kendisi tıklar
+  - `wardrobe.rs`: hangi görünümlerin takılabileceği ve süren satın alma
+  - `preview.rs`: koleksiyon ve mağazadaki örnek tahta
   - `window.rs`: pencere şeridi, sürükleme, boyut. Boyut için `window::set_size` kullan
   - `ui.rs`: yazı, düğme, fare. `art.rs`: SVG'den taş ve resim üretir
   - `theme.rs`: bütün renkler, taş takımları ve tahtalar. `effects.rs`: hamle efektleri

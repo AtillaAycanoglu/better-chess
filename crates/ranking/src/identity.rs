@@ -28,7 +28,7 @@ impl Unlock {
     pub fn goal(self) -> String {
         match self {
             Unlock::Free => String::new(),
-            Unlock::Rank(tier) => format!("Reach {}", tier.name()),
+            Unlock::Rank(tier) => format!("Reach {} against the computer", tier.name()),
             Unlock::Achievement(a) => a.goal().to_owned(),
         }
     }

@@ -1,17 +1,28 @@
 [workspace]
 resolver = "2"
-members = ["crates/chess-core", "crates/chess-ai", "crates/client", "crates/sounds", "crates/ranking"]
+members = [
+    "crates/chess-core",
+    "crates/chess-ai",
+    "crates/client",
+    "crates/protocol",
+    "crates/ranking",
+    "crates/server",
+    "crates/sounds",
+]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 publish = false
 
 [workspace.dependencies]
 chess-core = { path = "crates/chess-core" }
 chess-ai = { path = "crates/chess-ai" }
+protocol = { path = "crates/protocol" }
 sounds = { path = "crates/sounds" }
 ranking = { path = "crates/ranking" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # The AI, the rules and the sound synthesis must stay fast in debug builds too.
 [profile.dev.package.chess-core]

@@ -1,5 +1,5 @@
-//! The match against the computer: board, clocks, move list and the computer's
-//! thinking thread.
+//! The match: board, clocks and move list, with the computer's thinking thread
+//! or the server on the other side.
 
 use super::board::{self, Place, Slide, BOARD, PANEL_X, SQUARE, STRIP_H};
 use super::profile::fit;
@@ -8,17 +8,21 @@ use crate::art::{self, Art};
 use crate::audio;
 use crate::effects::{Effects, MOVE_TIME};
 use crate::history::{self, FinishedMatch, MatchRecord, Rival};
+use crate::net::{Net, OnlineMatch};
 use crate::settings::{Profile, Settings};
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use chess_ai::Level;
-use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, Square};
+use chess_core::{Board, Color as Side, Game, Move, Outcome, Piece, PieceKind, PlayedMove, Square};
 use macroquad::prelude::*;
+use protocol::{ClientMessage, EndReason, MatchId, PlayerCard};
 use ranking::Name;
 use sounds::Sound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
+/// The rival's rating on the red strip.
+const PINK: Color = theme::hex(0xFF8093);
 /// The computer never answers faster than this, so its moves can be followed.
 const MIN_THINKING: f64 = 0.6;
 /// The clock warns the player once below this many seconds.
@@ -61,13 +65,70 @@ fn random_seed() -> u64 {
 #[derive(Clone, Copy, PartialEq)]
 enum DrawOffer {
     None,
+    /// Not possible right now.
+    Closed,
+    /// Yours, waiting for an answer.
+    Sent,
+    Received,
     Declined,
+}
+
+enum Opponent {
+    Computer { level: Level, thinking: Option<Thinking> },
+    Online(OnlineRival),
+}
+
+/// Another player, and what is needed to follow the server's match.
+struct OnlineRival {
+    id: MatchId,
+    name: String,
+    rating: i32,
+    rated: bool,
+    /// Your own rating.
+    mine: i32,
+    /// The last `OnlineMatch::resets` this screen has followed.
+    resets: u32,
+    abandoned: bool,
+}
+
+/// What this screen does to catch up with the server.
+#[derive(Debug, PartialEq)]
+enum Step {
+    Nothing,
+    /// Your last move is on its way to the server.
+    Wait,
+    Play(Move),
+    /// Take the server's game as it is.
+    Reset,
+}
+
+/// Compares the moves on the screen with the server's. `settled` means that
+/// a move the server does not have was refused or got lost.
+fn next_step(mine: &[PlayedMove], server: &[PlayedMove], settled: bool) -> Step {
+    let same = mine.iter().zip(server).take_while(|(a, b)| a.mv == b.mv).count();
+    match (mine.len() - same, server.len() - same) {
+        (0, 0) => Step::Nothing,
+        (1, 0) if !settled => Step::Wait,
+        // Longer jumps come from being away; do not replay a whole match.
+        (0, 1..=2) => Step::Play(server[same].mv),
+        _ => Step::Reset,
+    }
 }
 
 pub struct MatchScreen {
     game: Game,
     player: Side,
-    level: Level,
+    opponent: Opponent,
+    /// What to tell the server at the end of this frame.
+    outbox: Vec<ClientMessage>,
+    /// The player may not move now, whoever's turn it is.
+    blocked: bool,
+    /// The connection to the server is lost.
+    offline: bool,
+    /// The game's result is final. Online that takes the server's word.
+    confirmed: bool,
+    /// Something urgent, shown under the move list.
+    notice: Option<String>,
     loadout: Loadout,
     settings: Settings,
     /// The player's name.
@@ -88,7 +149,6 @@ pub struct MatchScreen {
     promotion: Option<(Square, Square)>,
     slide: Option<Slide>,
     effects: Effects,
-    thinking: Option<Thinking>,
     asking_resign: bool,
     offer: DrawOffer,
     /// Time since the match ended.
@@ -99,31 +159,67 @@ pub struct MatchScreen {
 }
 
 impl MatchScreen {
+    /// A new match against the computer. `name` is the player's.
     pub fn new(profile: &Profile, name: Name) -> MatchScreen {
-        let Profile { settings, loadout, setup, .. } = *profile;
+        let setup = profile.setup;
         let player = match setup.side {
             SideChoice::White => Side::White,
             SideChoice::Black => Side::Black,
             SideChoice::Random if random_seed().is_multiple_of(2) => Side::White,
             SideChoice::Random => Side::Black,
         };
+        let opponent = Opponent::Computer { level: setup.level, thinking: None };
+        let name = name.to_string();
+        MatchScreen::with(profile, name, Game::new(), player, opponent, setup.minutes)
+    }
+
+    /// The match that is running on the server, from wherever it is now.
+    pub fn online(profile: &Profile, net: &Net, current: &OnlineMatch) -> MatchScreen {
+        let me = net.account.as_ref().map(|a| &a.card);
+        let opponent = Opponent::Online(OnlineRival {
+            id: current.id,
+            name: current.rival.name(),
+            rating: current.rival.points(),
+            rated: current.rated,
+            mine: me.map_or(0, PlayerCard::points),
+            resets: current.resets,
+            abandoned: false,
+        });
+        let (game, minutes) = (current.game.clone(), Some(current.minutes));
+        let name = me.map_or_else(|| Name::default().to_string(), PlayerCard::name);
+        MatchScreen::with(profile, name, game, current.you, opponent, minutes)
+    }
+
+    fn with(
+        profile: &Profile,
+        name: String,
+        game: Game,
+        player: Side,
+        opponent: Opponent,
+        minutes: Option<u32>,
+    ) -> MatchScreen {
+        let Profile { settings, loadout, .. } = *profile;
         MatchScreen {
-            game: Game::new(),
+            game,
             player,
-            level: setup.level,
+            confirmed: matches!(opponent, Opponent::Computer { .. }),
+            opponent,
+            outbox: Vec::new(),
+            blocked: false,
+            offline: false,
+            notice: None,
             loadout,
             settings,
-            name: name.to_string(),
-            minutes: setup.minutes,
+            name,
+            minutes,
             played: 0.0,
-            clocks: setup.minutes.map(|m| [m as f32 * 60.0; 2]),
+            clocks: minutes.map(|m| [m as f32 * 60.0; 2]),
             selected: None,
             dragging: false,
             deselect_on_release: false,
             promotion: None,
             slide: None,
             effects: Effects::new(loadout.effect, &settings, SQUARE, loadout.pieces),
-            thinking: None,
             asking_resign: false,
             offer: DrawOffer::None,
             ended: 0.0,
@@ -134,11 +230,16 @@ impl MatchScreen {
 
     /// Returns the match in the frame it ends. The screen plays on until
     /// [`MatchScreen::is_done`].
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art) -> Option<FinishedMatch> {
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art, net: &mut Net) -> Option<FinishedMatch> {
         let mut finished = None;
         let dt = get_frame_time();
-        self.tick(dt);
-        self.computer_turn();
+        self.animate(dt);
+        if matches!(self.opponent, Opponent::Online(_)) {
+            self.follow_server(net);
+        } else {
+            self.run_clocks(dt);
+            self.computer_turn();
+        }
         // Read before input changes it, so one click cannot do two things.
         let picking = self.promotion;
         if picking.is_none() {
@@ -157,10 +258,15 @@ impl MatchScreen {
         }
         self.draw_strips(ui, art);
         self.draw_moves(ui);
+        self.draw_notice(ui);
         self.actions(ui);
         ui.sounds.append(&mut self.sounds);
+        self.outbox.drain(..).for_each(|message| net.send(message));
+        if self.offline {
+            draw_lost_connection(ui);
+        }
 
-        if let Some(outcome) = self.game.outcome() {
+        if let Some(outcome) = self.game.outcome().filter(|_| self.confirmed) {
             if self.ended == 0.0 {
                 let sound = match outcome.winner() {
                     Some(winner) if winner == self.player => Sound::Victory,
@@ -168,13 +274,18 @@ impl MatchScreen {
                     None => Sound::Draw,
                 };
                 ui.play(sound, BANNER_TIME - audio::LATENCY);
-                finished = Some(FinishedMatch::new(
+                let mut done = FinishedMatch::new(
                     self.game.clone(),
                     self.player,
-                    Rival::Computer(self.level),
+                    self.rival(),
                     self.minutes,
                     self.played as u32,
-                ));
+                );
+                if let Opponent::Online(rival) = &self.opponent {
+                    done.record.left = rival.abandoned;
+                    done.record.online = Some(rival.id);
+                }
+                finished = Some(done);
             }
             self.ended += dt;
             self.draw_ending(ui);
@@ -182,20 +293,28 @@ impl MatchScreen {
         finished
     }
 
+    pub fn is_online(&self) -> bool {
+        matches!(self.opponent, Opponent::Online(_))
+    }
+
     /// What closing the game now would leave behind: a resignation. `None`
-    /// before the player's first move and once the match is over.
+    /// online, before the player's first move and once the match is over.
     pub fn if_left(&self) -> Option<MatchRecord> {
         let first = if self.player == Side::White { 1 } else { 2 };
+        // The server keeps an online match and decides about it.
+        let Opponent::Computer { level, .. } = self.opponent else { return None };
         if self.game.outcome().is_some() || self.game.moves().len() < first {
             return None;
         }
         Some(MatchRecord {
             ended: history::now(),
-            rival: Rival::Computer(self.level),
+            rival: Rival::Computer(level),
             player: self.player,
             minutes: self.minutes,
             seconds: self.played as u32,
             outcome: Outcome::Resignation { winner: self.player.other() },
+            left: true,
+            online: None,
             moves: self.game.moves().iter().map(|m| m.mv).collect(),
         })
     }
@@ -205,7 +324,18 @@ impl MatchScreen {
         self.ended > ENDING_TIME
     }
 
-    fn tick(&mut self, dt: f32) {
+    /// Who goes into the match history.
+    fn rival(&self) -> Rival {
+        match &self.opponent {
+            Opponent::Computer { level, .. } => Rival::Computer(*level),
+            Opponent::Online(rival) if rival.rated => {
+                Rival::Online { name: rival.name.clone(), rating: u32::try_from(rival.rating).ok() }
+            }
+            Opponent::Online(rival) => Rival::Friend(rival.name.clone()),
+        }
+    }
+
+    fn animate(&mut self, dt: f32) {
         self.effects.update(dt);
         if let Some(slide) = &mut self.slide {
             slide.time += dt;
@@ -213,6 +343,9 @@ impl MatchScreen {
                 self.slide = None;
             }
         }
+    }
+
+    fn run_clocks(&mut self, dt: f32) {
         if self.game.outcome().is_some() {
             return;
         }
@@ -233,12 +366,14 @@ impl MatchScreen {
     }
 
     fn computer_turn(&mut self) {
-        if self.game.outcome().is_some() || self.is_players_turn() {
-            self.thinking = None;
+        let players_turn = self.is_players_turn();
+        let Opponent::Computer { level, thinking: slot } = &mut self.opponent else { return };
+        if self.game.outcome().is_some() || players_turn {
+            *slot = None;
             return;
         }
-        let Some(thinking) = &self.thinking else {
-            self.thinking = Some(Thinking::start(&self.game, self.level));
+        let Some(thinking) = slot else {
+            *slot = Some(Thinking::start(&self.game, *level));
             return;
         };
         if get_time() - thinking.since < MIN_THINKING {
@@ -250,8 +385,72 @@ impl MatchScreen {
             // The search failed. Any legal move keeps the match alive.
             _ => self.game.board().legal_moves()[0],
         };
-        self.thinking = None;
+        *slot = None;
         self.play(mv, None);
+    }
+
+    /// Shows what the server knows: moves, clocks, offers and the result.
+    fn follow_server(&mut self, net: &Net) {
+        let Opponent::Online(rival) = &mut self.opponent else { return };
+        self.offline = !net.is_online() && !self.confirmed;
+        self.blocked = true;
+        let Some(current) = net.current.as_ref().filter(|m| m.id == rival.id) else { return };
+
+        let settled = current.over.is_some() || current.resets != rival.resets;
+        let step = next_step(self.game.moves(), current.game.moves(), settled);
+        if matches!(step, Step::Nothing | Step::Reset) {
+            rival.resets = current.resets;
+            self.blocked = self.offline;
+        }
+        if let (Some(over), Step::Nothing) = (&current.over, &step) {
+            if !self.confirmed {
+                rival.abandoned = over.reason == EndReason::Abandoned;
+                self.confirmed = true;
+                self.game = current.game.clone();
+                self.asking_resign = false;
+                self.clear_input();
+            }
+        }
+        match step {
+            Step::Play(mv) if self.slide.is_none() => self.play(mv, None),
+            Step::Reset => {
+                self.game = current.game.clone();
+                self.slide = None;
+                self.clear_input();
+            }
+            _ => {}
+        }
+
+        let clocks = current.clocks();
+        if let Some(before) = self.clocks.replace(clocks).map(|c| c[self.player.index()]) {
+            let left = clocks[self.player.index()];
+            if !self.confirmed && before >= LOW_TIME && left < LOW_TIME && left > 0.0 {
+                self.sounds.push((Sound::LowTime, 0.0));
+            }
+        }
+        // The time that both have used is the length of the match.
+        self.played = (120.0 * current.minutes as f32 - clocks[0] - clocks[1]).max(0.0);
+        let offer = match current.draw_offer {
+            Some(side) if side == self.player => DrawOffer::Sent,
+            Some(_) => DrawOffer::Received,
+            None if current.draw_declined => DrawOffer::Declined,
+            None if !current.can_offer_draw() => DrawOffer::Closed,
+            None => DrawOffer::None,
+        };
+        if offer == DrawOffer::Received && self.offer != offer {
+            self.sounds.push((Sound::Check, 0.0));
+        }
+        self.offer = offer;
+        self.notice = online_notice(current);
+    }
+
+    /// Plays the player's own move and passes it on.
+    fn play_own(&mut self, mv: Move, dropped_at: Option<Vec2>) {
+        if let Opponent::Online(rival) = &self.opponent {
+            let ply = self.game.moves().len() as u32;
+            self.outbox.push(ClientMessage::Move { id: rival.id, ply, uci: mv.to_string() });
+        }
+        self.play(mv, dropped_at);
     }
 
     fn is_players_turn(&self) -> bool {
@@ -302,12 +501,12 @@ impl MatchScreen {
     }
 
     fn can_move(&self) -> bool {
-        self.game.outcome().is_none() && self.is_players_turn()
+        !self.blocked && self.game.outcome().is_none() && self.is_players_turn()
     }
 
     /// Selecting and moving, both by two clicks and by dragging.
     fn board_input(&mut self, ui: &mut Ui) {
-        if is_mouse_button_pressed(MouseButton::Right) || is_key_pressed(KeyCode::Escape) {
+        if cancelled() {
             self.clear_input();
         }
         if !self.can_move() {
@@ -359,7 +558,7 @@ impl MatchScreen {
             self.promotion = Some((from, to));
             self.dragging = false;
         } else {
-            self.play(Move::new(from, to), dropped_at);
+            self.play_own(Move::new(from, to), dropped_at);
         }
     }
 
@@ -428,11 +627,11 @@ impl MatchScreen {
             let piece = Piece { color: self.player, kind };
             art.piece_sets[self.loadout.pieces].draw(piece, area.x, area.y, SQUARE, 1.0);
             if ui.click(area) {
-                self.play(Move { from, to, promotion: Some(kind) }, None);
+                self.play_own(Move { from, to, promotion: Some(kind) }, None);
                 return;
             }
         }
-        if ui.pressed || is_key_pressed(KeyCode::Escape) {
+        if ui.pressed || cancelled() {
             self.clear_input();
         }
     }
@@ -443,9 +642,14 @@ impl MatchScreen {
         for (i, side) in [self.player.other(), self.player].into_iter().enumerate() {
             let top = [36.0, 476.0][i];
             art::draw(&self.strips[i], Rect::new(PANEL_X, top, 576.0, STRIP_H), WHITE);
-            let name = if side == self.player { &self.name } else { level_name(self.level) };
             let left = PANEL_X + 150.0;
-            let size = fit(ui, name, 28.0, Weight::ExtraBold, 200.0);
+            let (name, rating) = match &self.opponent {
+                Opponent::Online(rival) if side == self.player => (&*self.name, Some(rival.mine)),
+                Opponent::Online(rival) => (&*rival.name, Some(rival.rating)),
+                Opponent::Computer { .. } if side == self.player => (&*self.name, None),
+                Opponent::Computer { level, .. } => (level_name(*level), None),
+            };
+            let size = fit(ui, name, 28.0, Weight::ExtraBold, 204.0);
             ui.text_mid(name, left, top + 39.0, size, Weight::ExtraBold, theme::TEXT, Align::Left);
             let running = playing && side == to_move;
             let status = match (running, side == self.player) {
@@ -453,15 +657,15 @@ impl MatchScreen {
                 (true, false) => format!("{}, thinking", color_name(side)),
                 _ => color_name(side).to_owned(),
             };
-            ui.text_mid(
-                &status,
-                left,
-                top + 71.0,
-                18.0,
-                Weight::SemiBold,
-                theme::TEXT,
-                Align::Left,
-            );
+            let mut x = left;
+            if let Some(rating) = rating {
+                let (text, color) =
+                    (rating.to_string(), if side == self.player { theme::ICE } else { PINK });
+                ui.text_mid(&text, x, top + 71.0, 18.0, Weight::Bold, color, Align::Left);
+                x += ui.text_width(&text, 18.0, Weight::Bold) + 10.0;
+            }
+            let color = theme::TEXT;
+            ui.text_mid(&status, x, top + 71.0, 18.0, Weight::SemiBold, color, Align::Left);
             let (moves, position) = (self.game.moves(), self.game.board());
             let (pieces, top_line) = (self.loadout.pieces, top + 96.0);
             board::draw_captures(ui, art, pieces, moves, position, side, left, top_line);
@@ -472,14 +676,15 @@ impl MatchScreen {
     }
 
     fn draw_moves(&self, ui: &Ui) {
-        const ROWS: usize = 7;
+        // The notice takes the place of the last row.
+        let rows = if self.notice.is_some() { 6 } else { 7 };
         ui.fill(Rect::new(PANEL_X, 184.0, 576.0, 292.0), theme::SIDEBAR);
         let moves = self.game.moves();
         let turns: Vec<_> = moves.chunks(2).collect();
         // Two columns; older moves leave a whole column at a time.
-        let first = turns.len().div_ceil(ROWS).saturating_sub(2) * ROWS;
+        let first = turns.len().div_ceil(rows).saturating_sub(2) * rows;
         for (i, turn) in turns.iter().enumerate().skip(first) {
-            let (col, row) = ((i - first) / ROWS, (i - first) % ROWS);
+            let (col, row) = ((i - first) / rows, (i - first) % rows);
             let x = PANEL_X + 24.0 + col as f32 * 288.0;
             let cy = 184.0 + 20.0 + row as f32 * 36.0 + 18.0;
             let number = format!("{}.", i + 1);
@@ -497,9 +702,17 @@ impl MatchScreen {
         }
     }
 
+    fn draw_notice(&self, ui: &Ui) {
+        let Some(notice) = self.notice.as_ref().filter(|_| !self.confirmed) else { return };
+        let area = Rect::new(PANEL_X, 430.0, 576.0, 46.0);
+        ui.fill(area, theme::GOLD);
+        let (x, cy) = (area.x + 24.0, area.center().y);
+        ui.text_mid(notice, x, cy, 21.0, Weight::Bold, theme::ON_RED, Align::Left);
+    }
+
     /// Offer draw and Resign.
     fn actions(&mut self, ui: &mut Ui) {
-        if self.game.outcome().is_some() {
+        if self.game.outcome().is_some() || self.offline {
             return;
         }
         let (x, y, h) = (728.0, 644.0, 56.0);
@@ -514,25 +727,35 @@ impl MatchScreen {
             }
             return;
         }
+        if self.offer == DrawOffer::Received {
+            let label = "Your rival offers a draw";
+            ui.text_mid(label, x, y + h / 2.0, 26.0, Weight::ExtraBold, theme::TEXT, Align::Left);
+            let decline = ui.secondary_button(Rect::new(984.0, y, 128.0, h), "DECLINE", 22.0);
+            let accept = ui.primary_button(Rect::new(1128.0, y, 128.0, h), "ACCEPT", 26.0);
+            if let (true, Opponent::Online(rival)) = (accept || decline, &self.opponent) {
+                let id = rival.id;
+                self.outbox.push(if accept {
+                    ClientMessage::OfferDraw { id }
+                } else {
+                    ClientMessage::DeclineDraw { id }
+                });
+            }
+            return;
+        }
         let draw = Rect::new(x, y, 256.0, h);
-        match self.offer {
-            DrawOffer::Declined => {
-                let c = draw.center();
-                let label = "DRAW DECLINED";
-                ui.text_mid(label, c.x, c.y, 22.0, Weight::Bold, theme::ICE, Align::Center);
-            }
-            DrawOffer::None => {
-                if ui.secondary_button(draw, "OFFER DRAW", 22.0) {
-                    if !self.is_players_turn() {
-                        ui.toast("Offer a draw on your own turn");
-                    } else if chess_ai::accepts_draw(&self.game, self.level) {
-                        self.game.agree_draw();
-                        self.clear_input();
-                    } else {
-                        self.offer = DrawOffer::Declined;
-                    }
-                }
-            }
+        let label = match self.offer {
+            DrawOffer::Declined => Some("DRAW DECLINED"),
+            DrawOffer::Sent => Some("DRAW OFFERED"),
+            DrawOffer::Closed => Some("OFFER DRAW"),
+            _ => None,
+        };
+        if let Some(label) = label {
+            let c = draw.center();
+            let closed = self.offer == DrawOffer::Closed;
+            let color = if closed { theme::PANEL_BORDER } else { theme::ICE };
+            ui.text_mid(label, c.x, c.y, 22.0, Weight::ExtraBold, color, Align::Center);
+        } else if ui.secondary_button(draw, "OFFER DRAW", 22.0) {
+            self.offer_draw(ui);
         }
         if ui.secondary_button(Rect::new(1000.0, y, 256.0, h), "RESIGN", 22.0) {
             if self.settings.confirm_resign {
@@ -543,8 +766,28 @@ impl MatchScreen {
         }
     }
 
+    fn offer_draw(&mut self, ui: &mut Ui) {
+        match &self.opponent {
+            Opponent::Online(rival) => {
+                self.outbox.push(ClientMessage::OfferDraw { id: rival.id });
+            }
+            Opponent::Computer { .. } if !self.is_players_turn() => {
+                ui.toast("Offer a draw on your own turn");
+            }
+            Opponent::Computer { level, .. } if chess_ai::accepts_draw(&self.game, *level) => {
+                self.game.agree_draw();
+                self.clear_input();
+            }
+            Opponent::Computer { .. } => self.offer = DrawOffer::Declined,
+        }
+    }
+
     fn resign(&mut self) {
-        self.game.resign(self.player);
+        self.asking_resign = false;
+        match &self.opponent {
+            Opponent::Computer { .. } => self.game.resign(self.player),
+            Opponent::Online(rival) => self.outbox.push(ClientMessage::Resign { id: rival.id }),
+        }
         self.clear_input();
     }
 
@@ -559,7 +802,10 @@ impl MatchScreen {
             Outcome::Checkmate { .. } => "CHECKMATE",
             Outcome::Stalemate => "STALEMATE",
             Outcome::TimeOut { .. } => "TIME OUT",
-            Outcome::Resignation { .. } => "RESIGNED",
+            Outcome::Resignation { .. } => match &self.opponent {
+                Opponent::Online(rival) if rival.abandoned => "ABANDONED",
+                _ => "RESIGNED",
+            },
             _ => "DRAW",
         };
         let (back, front) = match outcome.winner() {
@@ -589,6 +835,52 @@ impl MatchScreen {
             ui.text_mid(label, cx, cy, 96.0, Weight::BlackItalic, front, Align::Center);
         }
     }
+}
+
+/// Whether the player wants to put the piece down.
+fn cancelled() -> bool {
+    is_mouse_button_pressed(MouseButton::Right) || is_key_pressed(KeyCode::Escape)
+}
+
+/// The most urgent thing to know about the match, if there is one.
+fn online_notice(current: &OnlineMatch) -> Option<String> {
+    if current.over.is_some() {
+        return None;
+    }
+    if !current.rival_connected {
+        return Some(match current.rival_time_left() {
+            Some(left) => format!("Your rival lost the connection. {} to come back", timer(left)),
+            None => "Your rival lost the connection".to_owned(),
+        });
+    }
+    if !current.waits_for_first_moves() {
+        return None;
+    }
+    let yours = current.game.board().side_to_move() == current.you;
+    let what = if yours { "Make your first move" } else { "Waiting for your rival's first move" };
+    Some(match current.first_move_left() {
+        Some(left) if yours => format!("{what} in {}", timer(left)),
+        Some(left) => format!("{what}: {}", timer(left)),
+        None => what.to_owned(),
+    })
+}
+
+/// `0:45`, for time that runs down.
+fn timer(seconds: f32) -> String {
+    let whole = seconds.ceil() as u32;
+    format!("{}:{:02}", whole / 60, whole % 60)
+}
+
+/// Dims the board while the server cannot be reached.
+fn draw_lost_connection(ui: &Ui) {
+    ui.fill(BOARD, theme::fade(theme::BACKGROUND, 0.7));
+    let c = BOARD.center();
+    ui.fill(Rect::new(BOARD.x, c.y - 70.0, BOARD.w, 140.0), theme::BACKGROUND);
+    ui.fill(Rect::new(BOARD.x, c.y - 70.0, BOARD.w, 4.0), theme::GOLD);
+    let title = Weight::BlackItalic;
+    ui.text_mid("CONNECTION LOST", c.x, c.y - 20.0, 56.0, title, theme::TEXT, Align::Center);
+    let text = "Trying again. The clocks keep running.";
+    ui.text_mid(text, c.x, c.y + 34.0, 23.0, Weight::SemiBold, theme::MUTED, Align::Center);
 }
 
 fn draw_clock(ui: &Ui, seconds: f32, top: f32, running: bool, player: bool) {
@@ -625,7 +917,43 @@ fn clock_text(seconds: f32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::clock_text;
+    use super::{clock_text, next_step, timer, Game, Move, Step};
+
+    fn game(moves: &str) -> Game {
+        let mut game = Game::new();
+        for m in moves.split_whitespace() {
+            assert!(game.play(Move::parse_uci(m).unwrap()), "{m}");
+        }
+        game
+    }
+
+    fn step(mine: &str, server: &str, settled: bool) -> Step {
+        next_step(game(mine).moves(), game(server).moves(), settled)
+    }
+
+    #[test]
+    fn follows_the_server() {
+        let play = |m| Step::Play(Move::parse_uci(m).unwrap());
+        assert_eq!(step("e2e4", "e2e4", false), Step::Nothing);
+        assert_eq!(step("e2e4", "e2e4 e7e5", false), play("e7e5"));
+        // Your move was confirmed and answered between two frames.
+        assert_eq!(step("e2e4", "e2e4 e7e5 g1f3", false), play("e7e5"));
+        assert_eq!(step("", "e2e4 e7e5 g1f3", false), Step::Reset);
+    }
+
+    #[test]
+    fn a_move_waits_until_the_server_answers_or_refuses() {
+        assert_eq!(step("e2e4 e7e5", "e2e4", false), Step::Wait);
+        assert_eq!(step("e2e4 e7e5", "e2e4", true), Step::Reset);
+        assert_eq!(step("e2e4", "d2d4", false), Step::Reset);
+        assert_eq!(step("e2e4 e7e5 g1f3", "e2e4", false), Step::Reset);
+    }
+
+    #[test]
+    fn timers_round_up() {
+        assert_eq!(timer(44.2), "0:45");
+        assert_eq!(timer(60.0), "1:00");
+    }
 
     #[test]
     fn clock_formats() {

@@ -36,6 +36,14 @@ const SLANT: f32 = 0.25;
 /// Height of capital letters relative to the font size.
 const CAP_HEIGHT: f32 = 0.7;
 
+/// A number of Crowns with commas, such as `1,200`.
+pub fn grouped(number: u32) -> String {
+    if number < 1000 {
+        return number.to_string();
+    }
+    format!("{},{:03}", grouped(number / 1000), number % 1000)
+}
+
 pub struct Ui {
     /// First visible y: 0 with our own window bar, otherwise its height.
     top: f32,
@@ -48,7 +56,10 @@ pub struct Ui {
     /// Design units to window units.
     scale: f32,
     pointer: bool,
-    toast: Option<(String, f32)>,
+    /// Where the mouse really is while [`Ui::cover`] hides it.
+    covered: Option<(Vec2, bool)>,
+    /// The short message, its seconds left and its y.
+    toast: Option<(String, f32, f32)>,
     /// Sounds asked for and the seconds until each. `Audio` takes them.
     pub sounds: Vec<(Sound, f32)>,
 }
@@ -75,6 +86,7 @@ impl Ui {
             down: false,
             scale: 1.0,
             pointer: false,
+            covered: None,
             toast: None,
             sounds: Vec::new(),
         }
@@ -140,10 +152,19 @@ impl Ui {
 
     /// Shows a short message at the bottom of the window.
     pub fn toast(&mut self, message: impl Into<String>) {
-        let message = message.into();
-        // Longer messages stay longer.
-        let seconds = (message.chars().count() as f32 * 0.075).max(2.2);
-        self.toast = Some((message, seconds));
+        self.toast_at(message.into(), BOTTOM - 84.0);
+    }
+
+    /// Like [`Ui::toast`], under the navigation bar. For screens with a main
+    /// button at the bottom.
+    pub fn toast_on_top(&mut self, message: impl Into<String>) {
+        self.toast_at(message.into(), 112.0);
+    }
+
+    fn toast_at(&mut self, message: String, y: f32) {
+        // Longer sentences take longer to read.
+        let time = (0.07 * message.chars().count() as f32).max(2.2);
+        self.toast = Some((message, time, y));
     }
 
     fn font(&self, weight: Weight) -> &Font {
@@ -241,6 +262,42 @@ impl Ui {
         self.text(text, x, cy + CAP_HEIGHT * size / 2.0, size, weight, color, align);
     }
 
+    /// Makes a name of any length fit into `room`: a little smaller first,
+    /// then cut short.
+    pub fn fit(&self, text: &str, size: f32, weight: Weight, room: f32) -> (String, f32) {
+        let width = self.text_width(text, size, weight);
+        if width <= room {
+            return (text.to_owned(), size);
+        }
+        let size = size * (room / width).max(0.62);
+        if self.text_width(text, size, weight) <= room + 1.0 {
+            return (text.to_owned(), size);
+        }
+        let mut short = text.to_owned();
+        while !short.is_empty() && self.text_width(&(short.clone() + "..."), size, weight) > room {
+            short.pop();
+        }
+        (short.trim_end().to_owned() + "...", size)
+    }
+
+    /// Hides the mouse from everything drawn until [`Ui::uncover`], when it
+    /// is over `area`. For a panel that is drawn later, on top.
+    pub fn cover(&mut self, area: Rect) {
+        // What is being dragged stays under the hand of the player.
+        if self.hover(area) && (self.pressed || !self.down) {
+            self.covered = Some((self.mouse, self.pressed));
+            self.mouse = Vec2::splat(-1e4);
+            self.pressed = false;
+        }
+    }
+
+    pub fn uncover(&mut self) {
+        if let Some((mouse, pressed)) = self.covered.take() {
+            self.mouse = mouse;
+            self.pressed = pressed;
+        }
+    }
+
     /// Runs `draw` with an extra transform.
     pub fn with_matrix(&self, matrix: Mat4, draw: impl FnOnce()) {
         // SAFETY: the client draws from one thread, and the reference is not
@@ -270,13 +327,48 @@ impl Ui {
         }
     }
 
+    /// The Crowns icon in a `size` square at `x`, `y`.
+    pub fn crown(&self, x: f32, y: f32, size: f32, alpha: f32) {
+        let at = |(px, py): (f32, f32)| vec2(x, y) + vec2(px, py) * size / 24.0;
+        let gold = theme::fade(theme::GOLD, alpha);
+        for part in [
+            [(2.0, 6.0), (7.0, 11.0), (4.0, 20.0), (4.0, 20.0)],
+            [(7.0, 11.0), (12.0, 3.0), (17.0, 11.0), (17.0, 11.0)],
+            [(22.0, 6.0), (20.0, 20.0), (17.0, 11.0), (17.0, 11.0)],
+            [(7.0, 11.0), (17.0, 11.0), (20.0, 20.0), (4.0, 20.0)],
+        ] {
+            self.polygon(&part.map(at), gold);
+        }
+        let (from, to) = (at((4.0, 20.0)), at((20.0, 23.0)));
+        let base = Rect::new(from.x, from.y, to.x - from.x, to.y - from.y);
+        self.fill(base, theme::fade(theme::GOLD_SHADE, alpha));
+    }
+
     /// The red main button. Returns whether it was clicked.
     pub fn primary_button(&mut self, area: Rect, label: &str, size: f32) -> bool {
-        let color = if self.hover(area) { theme::hex(0xFF5A72) } else { theme::RED };
+        self.main_button(area, label, size, [theme::RED, theme::hex(0xFF5A72)])
+    }
+
+    /// The main button in gold, for getting Crowns.
+    pub fn gold_button(&mut self, area: Rect, label: &str, size: f32) -> bool {
+        self.main_button(area, label, size, [theme::GOLD, theme::hex(0xFFD978)])
+    }
+
+    /// `colors` are for the usual look and under the mouse.
+    fn main_button(&mut self, area: Rect, label: &str, size: f32, colors: [Color; 2]) -> bool {
+        let color = colors[usize::from(self.hover(area))];
         self.fill(area, color);
         let c = area.center();
         self.text_mid(label, c.x, c.y, size, Weight::BlackItalic, theme::ON_RED, Align::Center);
         self.click(area)
+    }
+
+    /// Stands where a main button would be when there is nothing to click.
+    pub fn idle_button(&self, area: Rect, label: &str, size: f32) {
+        self.fill(area, theme::PANEL);
+        let (label, size) = self.fit(label, size, Weight::BlackItalic, area.w - 60.0);
+        let c = area.center();
+        self.text_mid(&label, c.x, c.y, size, Weight::BlackItalic, theme::FAINT, Align::Center);
     }
 
     /// A dark button with a border. Returns whether it was clicked.
@@ -290,10 +382,10 @@ impl Ui {
     }
 
     fn draw_toast(&mut self) {
-        let Some((message, left)) = self.toast.take() else { return };
+        let Some((message, left, y)) = self.toast.take() else { return };
         let alpha = (left / 0.3).min(1.0);
         let width = self.text_width(&message, 21.0, Weight::Bold) + 48.0;
-        let area = Rect::new((WIDTH - width) / 2.0, BOTTOM - 84.0, width, 48.0);
+        let area = Rect::new((WIDTH - width) / 2.0, y, width, 48.0);
         self.fill(area, theme::fade(theme::TEXT, alpha));
         self.text_mid(
             &message,
@@ -306,7 +398,16 @@ impl Ui {
         );
         let left = left - get_frame_time();
         if left > 0.0 {
-            self.toast = Some((message, left));
+            self.toast = Some((message, left, y));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn big_numbers_have_commas() {
+        let shown = [0, 999, 1000, 26_050, 1_000_007].map(super::grouped);
+        assert_eq!(shown, ["0", "999", "1,000", "26,050", "1,000,007"]);
     }
 }

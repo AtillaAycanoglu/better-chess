@@ -1,12 +1,16 @@
+use super::online::wrap;
 use super::profile::{fit, thousands};
-use super::Screen;
+use super::{presence_text, Screen};
 use crate::art::{self, Art};
 use crate::nav;
+use crate::net::{Net, Status};
+use crate::notices::offline_text;
 use crate::player::Player;
 use crate::theme::{self, fade, hex};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
 use chess_core::PieceKind;
 use macroquad::prelude::*;
+use protocol::Presence;
 use ranking::PLACEMENT_MATCHES;
 use std::f32::consts::TAU;
 
@@ -57,29 +61,38 @@ impl Home {
         }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art, player: &Player) -> Option<Screen> {
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art, net: &Net, player: &Player) -> Option<Screen> {
         self.draw_hero(ui);
         ui.text_mid("YOUR MOVE", 32.0, 500.0, 84.0, Weight::BlackItalic, theme::TEXT, Align::Left);
-        draw_sidebar(ui);
-        let profile = player_card(ui, art, player);
+        let invite = draw_sidebar(ui, art, net);
+        let profile = player_card(ui, art, net, player);
 
-        let mut next = nav::nav_bar(ui, Some(nav::Tab::Home));
+        let mut next = nav::nav_bar(ui, net, Some(nav::Tab::Home)).or(invite);
         if profile {
             next = Some(Screen::Profile);
         }
-        if mode_card(ui, art, 32.0, PieceKind::Rook, "COMPUTER", "Pick a level", true) {
-            next = Some(Screen::Computer);
-        }
-        for (x, icon, name, note) in [
-            (284.0, PieceKind::Bishop, "FRIEND", "Invite on Steam"),
-            (536.0, PieceKind::Knight, "ONLINE", "Find an opponent"),
+        // PLAY opens the card that is lit up.
+        let first = if net.is_online() { Screen::Online } else { Screen::Computer };
+        let open = net.status != Status::NoServer;
+        let note = |text| if open { text } else { "Not open yet" };
+        for (x, icon, name, note, screen) in [
+            (32.0, PieceKind::Rook, "COMPUTER", "Pick a level", Screen::Computer),
+            (284.0, PieceKind::Bishop, "FRIEND", note("Invite a friend"), Screen::Friend),
+            (536.0, PieceKind::Knight, "ONLINE", note("Find an opponent"), Screen::Online),
         ] {
-            if mode_card(ui, art, x, icon, name, note, false) {
-                ui.toast("Coming later");
+            let state = if screen == first {
+                CardState::Lit
+            } else if screen == Screen::Computer || open {
+                CardState::Ready
+            } else {
+                CardState::Closed
+            };
+            if mode_card(ui, art, x, icon, name, note, state) {
+                next = Some(screen);
             }
         }
         if ui.primary_button(Rect::new(788.0, 576.0, 220.0, 104.0), "PLAY", 52.0) {
-            next = Some(Screen::Computer);
+            next = Some(first);
         }
         next
     }
@@ -124,18 +137,81 @@ pub(super) fn draw_chips(ui: &Ui, origin: Vec2) {
     }
 }
 
-fn draw_sidebar(ui: &Ui) {
+/// You and your friends. Returns the screen to open, if one was picked.
+fn draw_sidebar(ui: &mut Ui, art: &Art, net: &Net) -> Option<Screen> {
+    const ROOM: f32 = 200.0;
     let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, BOTTOM - HERO_TOP);
     ui.fill(area, theme::SIDEBAR);
     let x = SIDEBAR_X + 20.0;
-    ui.text_mid("FRIENDS", x, 256.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
-    for (line, y) in [("Friends will appear here once", 287.0), ("Steam is connected.", 309.0)] {
-        ui.text_mid(line, x, y, 16.0, Weight::Medium, theme::FAINT, Align::Left);
+    let heading = |ui: &Ui, text: &str, y| {
+        ui.text_mid(text, x, y, 17.0, Weight::Bold, theme::FAINT, Align::Left);
+    };
+    let lines = |ui: &Ui, text: &str, top: f32| {
+        for (i, line) in wrap(ui, text, 16.0, ROOM).iter().enumerate() {
+            let y = top + 22.0 * i as f32;
+            ui.text_mid(line, x, y, 16.0, Weight::Medium, theme::FAINT, Align::Left);
+        }
+    };
+    let Some(me) = net.account.as_ref().filter(|_| net.is_online()) else {
+        heading(ui, "FRIENDS", 256.0);
+        let text = match net.status {
+            Status::NoServer => "Online play is not open yet. Friends will appear here once it is.",
+            _ => offline_text(net).map_or("", |(_, text)| text),
+        };
+        lines(ui, text, 287.0);
+        return None;
+    };
+
+    heading(ui, "FRIENDS", 256.0);
+
+    let button = Rect::new(x, 646.0, ROOM, 52.0);
+    if net.friends.is_empty() && net.requests.is_empty() {
+        lines(ui, "No friends yet. Give them your friend code:", 287.0);
+        let code = &me.friend_code;
+        ui.text_mid(code, x, 342.0, 28.0, Weight::Black, theme::ICE, Align::Left);
+        return ui.secondary_button(button, "ADD FRIEND", 18.0).then_some(Screen::Friend);
     }
+    let mut picked = None;
+    let (mut top, mut room) = (289.0, 5);
+    if !net.requests.is_empty() {
+        let count = net.requests.len();
+        let text = if count == 1 {
+            "1 friend request".to_owned()
+        } else {
+            format!("{count} friend requests")
+        };
+        let row = Rect::new(x, 276.0, ROOM, 34.0);
+        ui.fill(row, if ui.hover(row) { theme::SELECTED } else { theme::OPTION });
+        let cy = row.center().y;
+        ui.text_mid(&text, x + 12.0, cy, 17.0, Weight::Bold, theme::GOLD, Align::Left);
+        if ui.click(row) {
+            picked = Some(Screen::Friend);
+        }
+        (top, room) = (330.0, 4);
+    }
+    // Those who are here come first.
+    let mut friends: Vec<_> = net.friends.iter().collect();
+    friends.sort_by_key(|f| f.presence == Presence::Offline);
+    for (i, friend) in friends.iter().take(room).enumerate() {
+        let y = top + 62.0 * i as f32;
+        art.emblems.portrait(&friend.card.identity, Rect::new(x, y, 36.0, 36.0));
+        let (name, size) = ui.fit(&friend.card.name(), 17.0, Weight::SemiBold, 152.0);
+        let left = x + 48.0;
+        ui.text_mid(&name, left, y + 8.0, size, Weight::SemiBold, theme::TEXT, Align::Left);
+        let (status, tone) = presence_text(friend.presence);
+        ui.text_mid(status, left, y + 28.0, 16.0, Weight::Medium, tone, Align::Left);
+    }
+    if friends.len() > room {
+        lines(ui, &format!("and {} more", friends.len() - room), top + 62.0 * room as f32);
+    }
+    if ui.secondary_button(button, "INVITE FRIEND", 18.0) {
+        picked = Some(Screen::Friend);
+    }
+    picked
 }
 
 /// The player at the top of the sidebar. Returns whether it was clicked.
-fn player_card(ui: &mut Ui, art: &Art, player: &Player) -> bool {
+fn player_card(ui: &mut Ui, art: &Art, net: &Net, player: &Player) -> bool {
     let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, 128.0);
     ui.fill(area, if ui.hover(area) { theme::OPTION } else { theme::PANEL });
     art.emblems.portrait(&player.identity, Rect::new(area.x + 24.0, area.y + 18.0, 52.0, 52.0));
@@ -149,11 +225,16 @@ fn player_card(ui: &mut Ui, art: &Art, player: &Player) -> bool {
     line(&name, 33.0, 24.0, Weight::ExtraBold, theme::TEXT);
     line(player.identity.title.name(), 58.0, 17.0, Weight::SemiBold, theme::ICE);
 
-    let standing = &player.standing;
+    // The online ladder counts more, when there is a server to tell it.
+    let account = net.account.as_ref().filter(|_| net.is_online());
+    let (standing, ladder) = match account {
+        Some(account) => (&account.card.standing, "online"),
+        None => (&player.standing, "vs computer"),
+    };
     art.emblems.rank(standing.rank, Rect::new(area.x + 32.0, area.y + 82.0, 36.0, 36.0));
     let (rank, note) = match standing.rank {
         Some(rank) => {
-            (rank.to_string(), format!("{} vs computer", thousands(standing.rating.points())))
+            (rank.to_string(), format!("{} {ladder}", thousands(standing.rating.points())))
         }
         None => (
             "Unranked".to_owned(),
@@ -165,7 +246,16 @@ fn player_card(ui: &mut Ui, art: &Art, player: &Player) -> bool {
     ui.click(area)
 }
 
-/// Modes that do not exist yet are drawn dimmed. Returns whether it was clicked.
+#[derive(Clone, Copy, PartialEq)]
+enum CardState {
+    /// The mode that PLAY opens.
+    Lit,
+    Ready,
+    /// Drawn dimmed. Its screen explains why.
+    Closed,
+}
+
+/// Returns whether it was clicked.
 fn mode_card(
     ui: &mut Ui,
     art: &Art,
@@ -173,15 +263,17 @@ fn mode_card(
     icon: PieceKind,
     name: &str,
     note: &str,
-    ready: bool,
+    state: CardState,
 ) -> bool {
     let area = Rect::new(x, 576.0, 240.0, 104.0);
     let hover = ui.hover(area);
-    let (back, border, tint, alpha) = match (ready, hover) {
-        (true, false) => (theme::SELECTED, theme::ICE, theme::ICE, 1.0),
-        (true, true) => (hex(0x193865), theme::ICE, theme::ICE, 1.0),
-        (false, false) => (theme::PANEL, theme::PANEL_BORDER, theme::FAINT, 0.6),
-        (false, true) => (theme::OPTION, theme::BUTTON_BORDER, theme::FAINT, 0.6),
+    let (back, border, tint, alpha) = match (state, hover) {
+        (CardState::Lit, false) => (theme::SELECTED, theme::ICE, theme::ICE, 1.0),
+        (CardState::Lit, true) => (hex(0x193865), theme::ICE, theme::ICE, 1.0),
+        (CardState::Ready, false) => (theme::PANEL, theme::PANEL_BORDER, theme::FAINT, 1.0),
+        (CardState::Ready, true) => (theme::OPTION, theme::ICE, theme::ICE, 1.0),
+        (CardState::Closed, false) => (theme::PANEL, theme::PANEL_BORDER, theme::FAINT, 0.6),
+        (CardState::Closed, true) => (theme::OPTION, theme::BUTTON_BORDER, theme::FAINT, 0.6),
     };
     ui.fill(area, back);
     ui.border(area, 2.0, border);
