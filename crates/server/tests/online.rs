@@ -5,7 +5,7 @@ use protocol::{
     CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, START_CROWNS, VERSION,
 };
 use ranking::{Identity, Name};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -188,6 +188,24 @@ fn bad_clients_hear_why() {
         }
     };
     assert!(matches!(closed, Ok(Message::Close(_)) | Err(_)), "{closed:?}");
+}
+
+#[test]
+fn unread_answers_to_pings_do_not_pile_up() {
+    let server = Server::start("pings");
+    let (mut ada, ..) = server.join(Auth::New, "Ada");
+    // A masked ping with 125 zeros.
+    let mut ping = vec![0x89, 0xfd];
+    ping.resize(2 + 4 + 125, 0);
+    let pings = 200_000;
+    ada.0.get_mut().write_all(&ping.repeat(pings)).unwrap();
+    // The server hangs up when it has something else to say.
+    ada.0.get_mut().write_all(b"\x81\x81\0\0\0\0?").unwrap();
+    let mut answers = 0;
+    while let Ok(message) = ada.0.read() {
+        answers += usize::from(matches!(message, Message::Pong(_)));
+    }
+    assert!(answers < pings, "{answers} answers were waiting");
 }
 
 #[cfg(unix)]

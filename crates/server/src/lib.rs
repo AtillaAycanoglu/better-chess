@@ -42,6 +42,9 @@ const HANDSHAKE_WAIT: Duration = Duration::from_secs(10);
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 /// How long a client may take to hear the last messages and hang up.
 const GOODBYE_WAIT: Duration = Duration::from_secs(3);
+/// Bytes that may wait for a client that does not read, which are answers to
+/// its WebSocket pings. Far more than the longest message.
+const MAX_UNSENT: usize = 256 * 1024;
 
 /// What the sockets tell the hub.
 enum Event {
@@ -203,7 +206,8 @@ async fn serve(
     let _ = stream.set_nodelay(true);
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE))
-        .max_frame_size(Some(MAX_MESSAGE));
+        .max_frame_size(Some(MAX_MESSAGE))
+        .max_write_buffer_size(MAX_UNSENT);
     let mut address = peer.ip();
     let read_address = ReadAddress(behind_proxy.then_some(&mut address));
     let accepted = accept_hdr_async_with_config(stream, read_address, Some(config));
