@@ -50,7 +50,7 @@ impl Tally {
         (total > 0).then(|| (self.wins * 100 + total / 2) / total)
     }
 
-    fn add(&mut self, score: Score) {
+    pub fn add(&mut self, score: Score) {
         match score {
             Score::Win => self.wins += 1,
             Score::Draw => self.draws += 1,

@@ -21,7 +21,8 @@ tools/screenshot.sh          # ekransız Linux'ta tıklayıp ekran görüntüsü
 ```
 
 `BC_SCREEN` değerleri: `loading`, `welcome`, `home`, `computer`, `collection`, `matches`, `review` (son maç), `settings`, `profile`, `match`, `victory`, `defeat`, `draw`.
-`BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi).
+`BC_SAMPLE=1` profili uydurma maçlarla doldurur (yalnızca debug derlemesi),
+`BC_SAMPLE_ONLINE=1` buna uydurma bir çevrimiçi rank ekler.
 
 ## Kod yapısı
 

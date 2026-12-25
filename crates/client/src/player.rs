@@ -58,12 +58,16 @@ pub struct Player {
     pub stats: Stats,
     /// The place on the ladder against the computer.
     pub standing: Standing,
-    /// The highest tier of all seasons.
+    /// The place on the online ladder, while the server is connected.
+    pub online: Option<Standing>,
+    /// The highest tier of all seasons against the computer.
     pub best_tier: Option<Tier>,
     /// Finished seasons, oldest first.
     pub seasons: Vec<SeasonResult>,
     /// One point for each match against the computer, oldest first.
     pub trail: Vec<TrailPoint>,
+    /// How the online matches on this computer went, oldest first.
+    pub online_scores: Vec<(Season, Score)>,
 }
 
 impl Player {
@@ -86,9 +90,11 @@ impl Player {
             saved: Identity::default(),
             stats: Stats::default(),
             standing: Standing::new(Season::at(start)),
+            online: None,
             best_tier: None,
             seasons: Vec::new(),
             trail: Vec::new(),
+            online_scores: Vec::new(),
         };
         for record in records {
             player.add(record);
@@ -113,7 +119,11 @@ impl Player {
                 });
                 Some(change)
             }
-            Rival::Friend(_) | Rival::Online { .. } => None,
+            Rival::Online { .. } => {
+                self.online_scores.push((Season::at(record.ended), played.score));
+                None
+            }
+            Rival::Friend(_) => None,
         };
         let new_tier = self.best_tier.filter(|_| self.best_tier > best);
         News { change, new_tier, earned: self.stats.add(&played) }
@@ -123,9 +133,9 @@ impl Player {
         self.seasons.extend(self.standing.enter(Season::at(time)));
     }
 
-    /// Days until the season ends.
-    pub fn season_days_left(&self) -> u64 {
-        self.standing.season.days_left(now())
+    /// Days until `season` ends.
+    pub fn days_left_of(&self, season: Season) -> u64 {
+        season.days_left(now())
     }
 
     pub fn is_open(&self, unlock: Unlock) -> bool {
@@ -251,7 +261,18 @@ pub fn sample_history() -> Vec<MatchRecord> {
 impl Player {
     /// A player with [`sample_history`] behind them.
     pub fn sample() -> Player {
-        Player::from_records(&sample_history(), now())
+        let mut player = Player::from_records(&sample_history(), now());
+        if std::env::var_os("BC_SAMPLE_ONLINE").is_some() {
+            let season = Season::at(now());
+            let mut online = Standing::new(season);
+            for score in [Score::Win, Score::Loss, Score::Win, Score::Draw, Score::Win, Score::Win]
+            {
+                online.record(Rating::fixed(1300.0), score);
+                player.online_scores.push((season, score));
+            }
+            player.online = Some(online);
+        }
+        player
     }
 }
 

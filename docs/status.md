@@ -24,6 +24,7 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
 - Rank sistemi: 5 yerleştirme maçı, yedi kademe (Squire, Duelist, Vanguard, Warden, Champion, Warlord, Sovereign),
   üç aylık sezonlar. Şu an yalnızca bilgisayara karşı maçlar sayılıyor. Kurallar `crates/ranking` içinde, sunucu da kullanacak.
+  Profilin RANK sayfası çevrimiçi rank varsa ONLINE ve COMPUTER arasında geçiş gösterir (`Player::online`, sunucudan gelir).
 - Profil: ad, 12 avatar, 8 renk, 10 çerçeve, 17 unvan, 6 afiş; istatistikler, puan grafiği, 16 başarım.
   Kilitli olanlar rank ya da başarımla açılıyor. Kimlik `identity.txt` dosyasında; rank, istatistik ve başarımlar
   her açılışta maç kaydından yeniden hesaplanıyor.
