@@ -163,11 +163,38 @@ fn duel(strong: Level, weak: Level, games: u64, nodes: u64) -> f32 {
         };
         winner.map_or(0.5, |w| if w == ours { 1.0 } else { 0.0 })
     };
+    const THREADS: u64 = 4;
     std::thread::scope(|s| {
-        let halves =
-            [0, 1].map(|half| s.spawn(move || (half..games).step_by(2).map(play).sum::<f32>()));
-        halves.into_iter().map(|h| h.join().unwrap()).sum()
+        let parts: Vec<_> = (0..THREADS)
+            .map(|part| {
+                s.spawn(move || (part..games).step_by(THREADS as usize).map(play).sum::<f32>())
+            })
+            .collect();
+        parts.into_iter().map(|h| h.join().unwrap()).sum()
     })
+}
+
+/// How far apart neighbouring levels are in rating points, for the ratings in
+/// the client's `player.rs`. Takes many minutes:
+/// `cargo test --release -p chess-ai level_gaps -- --ignored --nocapture`
+#[test]
+#[ignore = "prints the distance between levels"]
+fn level_gaps() {
+    // About what each level reaches in its thinking time; King looks at far
+    // more positions, but every doubling is worth less and less.
+    for (strong, weak, games, nodes) in [
+        (Level::Knight, Level::Pawn, 400, 60_000),
+        (Level::Rook, Level::Knight, 400, 60_000),
+        (Level::Queen, Level::Rook, 200, 300_000),
+        (Level::King, Level::Queen, 40, 400_000),
+    ] {
+        let start = Instant::now();
+        let points = duel(strong, weak, games, nodes);
+        // Half a point each way keeps a clean sweep finite.
+        let share = (points + 0.5) / (games as f32 + 1.0);
+        let gap = 400.0 * (share / (1.0 - share)).log10();
+        println!("{strong:?} - {weak:?}: {points} / {games}, {gap:.0} ({:?})", start.elapsed());
+    }
 }
 
 #[test]

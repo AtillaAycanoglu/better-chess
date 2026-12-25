@@ -72,7 +72,8 @@ impl Frame {
         if ui.click(minimize) {
             system::minimize();
         } else if ui.click(close) {
-            miniquad::window::order_quit();
+            // The main loop decides, as for the system's own ways to close.
+            miniquad::window::request_quit();
         } else if ui.pressed && ui.hover(Rect::new(0.0, 0.0, minimize.x, BAR)) {
             self.grab = system::grab_offset();
         }

@@ -2,11 +2,14 @@ pub mod collection;
 pub mod computer;
 pub mod home;
 pub mod match_screen;
+pub mod profile;
 pub mod result;
+mod rewards;
 pub mod settings;
 
+use crate::history::Rival;
 use chess_ai::Level;
-use chess_core::{Color, Game};
+use chess_core::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -15,6 +18,7 @@ pub enum Screen {
     Collection,
     Match,
     Settings,
+    Profile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,14 +43,6 @@ impl Default for MatchSetup {
     }
 }
 
-/// A finished match, for the result screen.
-#[derive(Clone, Debug)]
-pub struct FinishedMatch {
-    pub game: Game,
-    pub player: Color,
-    pub level: Level,
-}
-
 pub fn level_name(level: Level) -> &'static str {
     match level {
         Level::Pawn => "PAWN",
@@ -54,6 +50,17 @@ pub fn level_name(level: Level) -> &'static str {
         Level::Rook => "ROOK",
         Level::Queen => "QUEEN",
         Level::King => "KING",
+    }
+}
+
+/// `Knight` for the computer, otherwise the other player's name.
+pub fn rival_name(rival: &Rival) -> String {
+    match rival {
+        Rival::Computer(level) => {
+            let name = level_name(*level);
+            name[..1].to_owned() + &name[1..].to_lowercase()
+        }
+        Rival::Friend(name) | Rival::Online { name, .. } => name.clone(),
     }
 }
 

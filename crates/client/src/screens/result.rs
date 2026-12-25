@@ -1,12 +1,15 @@
 //! The end of a match: victory, defeat or draw.
 
-use super::{color_name, level_name, FinishedMatch, Screen};
+use super::{color_name, rewards, rival_name, Screen};
 use crate::art::{self, Art};
+use crate::history::FinishedMatch;
+use crate::player::News;
 use crate::ui::{Align, Ui, Weight};
 use crate::{nav, theme};
 use chess_core::{Board, Color as Side, Outcome, PieceKind};
 use macroquad::prelude::*;
 use macroquad::rand::RandGenerator;
+use ranking::Identity;
 use std::f32::consts::TAU;
 
 /// Top of the big picture; its SVG coordinates start here.
@@ -26,7 +29,7 @@ enum Ending {
 impl Ending {
     fn of(done: &FinishedMatch) -> Ending {
         match done.game.outcome().and_then(Outcome::winner) {
-            Some(winner) if winner == done.player => Ending::Victory,
+            Some(winner) if winner == done.record.player => Ending::Victory,
             Some(_) => Ending::Defeat,
             None => Ending::Draw,
         }
@@ -90,11 +93,19 @@ impl ResultScreen {
     }
 
     /// `Screen::Match` means "play again" with the same setup.
-    pub fn frame(&mut self, ui: &mut Ui, _art: &Art, done: &FinishedMatch) -> Option<Screen> {
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui,
+        art: &Art,
+        done: &FinishedMatch,
+        news: &News,
+        me: &Identity,
+    ) -> Option<Screen> {
         let scene = self.scene.get_or_insert_with(|| Scene::new(done));
         // Building the scene makes one slow frame; do not skip the motion.
         self.time += get_frame_time().min(1.0 / 30.0);
-        scene.draw(ui, self.time);
+        scene.draw(ui, self.time, rewards::facts_width(news));
+        let profile = rewards::draw(ui, art, news, me, self.time);
 
         let picked = nav::nav_bar(ui, None);
         let button = |x: f32, w: f32| Rect::new(x, 628.0, w, 76.0);
@@ -107,7 +118,7 @@ impl ResultScreen {
         if ui.secondary_button(button(946.0, 294.0), "HOME", 26.0) {
             return Some(Screen::Home);
         }
-        picked
+        picked.or(profile.then_some(Screen::Profile))
     }
 }
 
@@ -115,12 +126,12 @@ impl Scene {
     fn new(done: &FinishedMatch) -> Scene {
         let ending = Ending::of(done);
         let fill = |side| if side == Side::White { "#F4F2FF" } else { "#14060F" };
-        let (mine, theirs) = (fill(done.player), fill(done.player.other()));
+        let (mine, theirs) = (fill(done.record.player), fill(done.record.player.other()));
         let mut kings = Vec::new();
         let picture = match ending {
             Ending::Victory => {
                 // A fallen white king is dimmed: the white title lies over it.
-                let fallen = if done.player == Side::Black { "#5B5480" } else { theirs };
+                let fallen = if done.record.player == Side::Black { "#5B5480" } else { theirs };
                 split_sides(930.0, 190.0)
                     + &art::silhouette(
                         PieceKind::Queen,
@@ -183,7 +194,7 @@ impl Scene {
         }
     }
 
-    fn draw(&self, ui: &Ui, time: f32) {
+    fn draw(&self, ui: &Ui, time: f32, facts_width: f32) {
         let height = self.ending.hero_height();
         art::draw(&self.backdrop, Rect::new(0.0, HERO_TOP, 1280.0, height), WHITE);
         // The title is centred on `cy`; the sentences follow on one line or two.
@@ -221,7 +232,7 @@ impl Scene {
         } else {
             line(&format!("{how} {who}"), 496.0);
         }
-        self.draw_facts(ui);
+        self.draw_facts(ui, facts_width);
     }
 
     /// Your king tips over its right foot and bounces once.
@@ -251,9 +262,9 @@ impl Scene {
         ui.polygon(&slash.map(|(x, y)| vec2(x, HERO_TOP + y)), theme::TEXT);
     }
 
-    /// The row of numbers, spread over the content width, with a line before
+    /// The row of numbers, spread over `total`, with a line before
     /// the last one.
-    fn draw_facts(&self, ui: &Ui) {
+    fn draw_facts(&self, ui: &Ui, total: f32) {
         let width = |(number, label): &Fact| {
             ui.text_width(number, 52.0, Weight::BlackItalic).max(ui.text_width(
                 label,
@@ -262,7 +273,7 @@ impl Scene {
             ))
         };
         let used: f32 = self.facts.iter().map(width).sum::<f32>() + 2.0;
-        let gap = (1200.0 - used) / self.facts.len() as f32;
+        let gap = (total - used) / self.facts.len() as f32;
         let mut x = 40.0;
         for (i, fact) in self.facts.iter().enumerate() {
             let last = i + 1 == self.facts.len();
@@ -343,8 +354,7 @@ fn final_piece(done: &FinishedMatch) -> PieceKind {
 /// How the match ended, and who played whom.
 fn sentences(done: &FinishedMatch) -> [String; 2] {
     let game = &done.game;
-    let level = level_name(done.level);
-    let rival = level[..1].to_owned() + &level[1..].to_lowercase();
+    let rival = rival_name(&done.record.rival);
     // The last move's number, and the number of the move being thought about.
     let last = game.moves().len().div_ceil(2);
     let now = game.moves().len() / 2 + 1;
@@ -352,11 +362,11 @@ fn sentences(done: &FinishedMatch) -> [String; 2] {
 
     let how = match game.outcome().unwrap_or(Outcome::Agreement) {
         Outcome::Checkmate { .. } => format!("Checkmate on move {last} with {san}."),
-        Outcome::Resignation { winner } if winner == done.player => {
+        Outcome::Resignation { winner } if winner == done.record.player => {
             format!("Your rival resigned on move {now}.")
         }
         Outcome::Resignation { .. } => format!("You resigned on move {now}."),
-        Outcome::TimeOut { winner } if winner == done.player => {
+        Outcome::TimeOut { winner } if winner == done.record.player => {
             format!("Your rival's time ran out on move {now}.")
         }
         Outcome::TimeOut { .. } => format!("Your time ran out on move {now}."),
@@ -377,7 +387,7 @@ fn sentences(done: &FinishedMatch) -> [String; 2] {
         Ending::Defeat => "lost to",
         Ending::Draw => "drew with",
     };
-    [how, format!("You {result} {rival} as {}.", color_name(done.player))]
+    [how, format!("You {result} {rival} as {}.", color_name(done.record.player))]
 }
 
 /// Your side of the match in numbers.
@@ -385,7 +395,11 @@ fn facts(done: &FinishedMatch) -> [Fact; 4] {
     let game = &done.game;
     let mine = || {
         let turns = game.positions().iter().map(Board::side_to_move);
-        game.moves().iter().zip(turns).filter(|(_, side)| *side == done.player).map(|(m, _)| m)
+        game.moves()
+            .iter()
+            .zip(turns)
+            .filter(|(_, side)| *side == done.record.player)
+            .map(|(m, _)| m)
     };
     let counted = |n: usize, one: &str, many: &str| {
         (n.to_string(), if n == 1 { one } else { many }.to_owned())
@@ -393,7 +407,7 @@ fn facts(done: &FinishedMatch) -> [Fact; 4] {
     let balance: i32 = game
         .board()
         .pieces()
-        .map(|(_, p)| if p.color == done.player { value(p.kind) } else { -value(p.kind) })
+        .map(|(_, p)| if p.color == done.record.player { value(p.kind) } else { -value(p.kind) })
         .sum();
     [
         counted(mine().count(), "Move played", "Moves played"),
@@ -428,6 +442,7 @@ fn value(kind: PieceKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::{MatchRecord, Rival};
     use chess_ai::Level;
     use chess_core::{Game, Move};
 
@@ -435,7 +450,17 @@ mod tests {
         for m in moves.split_whitespace() {
             assert!(game.play(Move::parse_uci(m).unwrap()), "{m}");
         }
-        FinishedMatch { game, player, level: Level::Knight }
+        // Some tests end the game afterwards, so the record is filled in here.
+        let record = MatchRecord {
+            ended: 0,
+            rival: Rival::Computer(Level::Knight),
+            player,
+            minutes: None,
+            seconds: 0,
+            outcome: game.outcome().unwrap_or(Outcome::Agreement),
+            moves: Vec::new(),
+        };
+        FinishedMatch { game, record }
     }
 
     fn from_fen(fen: &str, moves: &str) -> String {

@@ -1,10 +1,13 @@
+use super::profile::{fit, thousands};
 use super::Screen;
 use crate::art::{self, Art};
 use crate::nav;
+use crate::player::Player;
 use crate::theme::{self, fade, hex};
 use crate::ui::{Align, Ui, Weight, BOTTOM, WIDTH};
 use chess_core::PieceKind;
 use macroquad::prelude::*;
+use ranking::PLACEMENT_MATCHES;
 use std::f32::consts::TAU;
 
 /// Top of the big picture, right under the navigation bar.
@@ -54,12 +57,16 @@ impl Home {
         }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, art: &Art) -> Option<Screen> {
+    pub fn frame(&mut self, ui: &mut Ui, art: &Art, player: &Player) -> Option<Screen> {
         self.draw_hero(ui);
         ui.text_mid("YOUR MOVE", 32.0, 500.0, 84.0, Weight::BlackItalic, theme::TEXT, Align::Left);
         draw_sidebar(ui);
+        let profile = player_card(ui, art, player);
 
         let mut next = nav::nav_bar(ui, Some(nav::Tab::Home));
+        if profile {
+            next = Some(Screen::Profile);
+        }
         if mode_card(ui, art, 32.0, PieceKind::Rook, "COMPUTER", "Pick a level", true) {
             next = Some(Screen::Computer);
         }
@@ -120,10 +127,41 @@ fn draw_sidebar(ui: &Ui) {
     let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, BOTTOM - HERO_TOP);
     ui.fill(area, theme::SIDEBAR);
     let x = SIDEBAR_X + 20.0;
-    ui.text_mid("FRIENDS", x, 143.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
-    for (line, y) in [("Friends will appear here once", 174.0), ("Steam is connected.", 196.0)] {
+    ui.text_mid("FRIENDS", x, 256.0, 17.0, Weight::Bold, theme::FAINT, Align::Left);
+    for (line, y) in [("Friends will appear here once", 287.0), ("Steam is connected.", 309.0)] {
         ui.text_mid(line, x, y, 16.0, Weight::Medium, theme::FAINT, Align::Left);
     }
+}
+
+/// The player at the top of the sidebar. Returns whether it was clicked.
+fn player_card(ui: &mut Ui, art: &Art, player: &Player) -> bool {
+    let area = Rect::new(SIDEBAR_X, HERO_TOP, WIDTH - SIDEBAR_X, 128.0);
+    ui.fill(area, if ui.hover(area) { theme::OPTION } else { theme::PANEL });
+    art.emblems.portrait(&player.identity, Rect::new(area.x + 24.0, area.y + 18.0, 52.0, 52.0));
+    let x = area.x + 92.0;
+    let width = WIDTH - 12.0 - x;
+    let line = |text: &str, y: f32, size: f32, weight, color| {
+        let size = fit(ui, text, size, weight, width);
+        ui.text_mid(text, x, area.y + y, size, weight, color, Align::Left);
+    };
+    let name = player.identity.name.to_string();
+    line(&name, 33.0, 24.0, Weight::ExtraBold, theme::TEXT);
+    line(player.identity.title.name(), 58.0, 17.0, Weight::SemiBold, theme::ICE);
+
+    let standing = &player.standing;
+    art.emblems.rank(standing.rank, Rect::new(area.x + 32.0, area.y + 82.0, 36.0, 36.0));
+    let (rank, note) = match standing.rank {
+        Some(rank) => {
+            (rank.to_string(), format!("{} vs computer", thousands(standing.rating.points())))
+        }
+        None => (
+            "Unranked".to_owned(),
+            format!("{} of {PLACEMENT_MATCHES} placement matches", standing.matches),
+        ),
+    };
+    line(&rank, 90.0, 19.0, Weight::Bold, theme::TEXT);
+    line(&note, 110.0, 16.0, Weight::Medium, theme::MUTED);
+    ui.click(area)
 }
 
 /// Modes that do not exist yet are drawn dimmed. Returns whether it was clicked.
