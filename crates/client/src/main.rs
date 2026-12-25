@@ -114,15 +114,18 @@ async fn main() {
         wardrobe.update(&net, &mut ui);
         // What the player sees: the saved looks, without those not owned.
         let dressed = Profile { loadout: wardrobe.wearable(profile.loadout), ..profile };
+        // Its message would be gone before the loading screen is.
+        if !matches!(view, View::Loading(_)) {
+            if let Some(other) = leave_dead_match(&mut ui, &mut net, &view) {
+                view = other;
+            }
+        }
         // Events wait until there are pieces to draw a match with.
         while !matches!(view, View::Loading(_)) {
             let Some(event) = net.next_event() else { break };
             if !wardrobe.hear(&event, &mut ui) {
                 react(&event, &mut ui, &net, &dressed, &mut view);
             }
-        }
-        if let Some(other) = leave_dead_match(&mut ui, &mut net, &view) {
-            view = other;
         }
         if !matches!(view, View::Loading(_)) && std::mem::take(&mut left_match) {
             ui.toast("The match you left was counted as a loss");
