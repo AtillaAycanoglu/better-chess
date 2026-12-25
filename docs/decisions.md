@@ -32,6 +32,7 @@
 - Oyuncu adı 3-16 karakter, Latin harfleri (Türkçe harfler dahil). Başka alfabeler benzer harflerle taklide yol açtığı için kapalı.
 - Son çizilen dokuz ekranın ayrıntıları. Oyunun sahibi görünümü seçti, bu ekranlara tek tek yorum yapmadı.
 - Çevrimiçi maç kuralları: ilk hamle için 45 saniye, kopan oyuncuya 60 saniye, iki taraf da oynamadan biten maç sayılmaz.
+  İki oyuncu da en çok 2 saniye arayla kopar ve dönmezse maç sayılmaz.
 - Crowns yalnızca tanımadığın rakiple kazanılır. Terk eden en az 10 yarım hamle oynandıysa bitirme ödülünü alır,
   bağlantısı kopup dönmeyen almaz. Aynı iki oyuncunun günde ilk 3 maçı öder ve puanı değiştirir, bir oyuncuya günde en çok 20 maç öder.
 

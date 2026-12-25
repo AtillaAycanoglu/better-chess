@@ -85,7 +85,6 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 - Unvan, avatar ve çerçevelerin kazanılıp kazanılmadığını oyun denetliyor, sunucu denetlemiyor: bilgisayara karşı
   maçları göremiyor. Oyunu değiştiren biri çevrimiçinde kazanmadığı bir çerçeveyle görünebilir.
 - Sunucu yeniden başlarsa süren maçlar sonuçsuz kaybolur.
-- İki oyuncunun bağlantısı aynı anda koparsa ve ikisi de dönmezse beyaz kaybediyor. Kuralı kararlaştırılmadı.
 - Sunucunun diski dolarsa biten maçların sonucu yazılamaz ve kimse giriş yapamaz, yer açılınca düzelir.
 - Crowns paketleri satın alınamaz, Steam ödemesi bağlı değil.
 

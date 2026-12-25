@@ -706,7 +706,7 @@ fn the_first_to_vanish_loses() {
     let ([white, mut black], id) = w.rated(3);
     w.play(&[white.clone(), black.clone()], id, &["e2e4", "e7e5"]);
     w.lose(&black);
-    w.wait(200);
+    w.wait(2_100);
     w.lose(&white);
     w.wait(seconds(RECONNECT_SECONDS));
     w.rejoin(&mut black);
@@ -715,6 +715,19 @@ fn the_first_to_vanish_loses() {
     w.lose(&black);
     w.wait(KEEP_RESULT_MS);
     assert!(w.hub.rooms.is_empty() && w.hub.seated.is_empty());
+}
+
+#[test]
+fn nobody_loses_when_both_vanish_together() {
+    let mut w = World::new();
+    let ([mut white, black], id) = w.rated(3);
+    w.play(&[white.clone(), black.clone()], id, &LONG_WIN[..10]);
+    w.lose(&white);
+    w.lose(&black);
+    w.wait(seconds(RECONNECT_SECONDS));
+    w.rejoin(&mut white);
+    let over = w.over(&white);
+    assert_eq!((over.winner, over.reason, over.rating), (None, EndReason::Aborted, None));
 }
 
 #[test]

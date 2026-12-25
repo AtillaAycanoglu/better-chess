@@ -11,6 +11,10 @@ use ranking::Standing;
 const FIRST_MOVE_MS: u64 = FIRST_MOVE_SECONDS as u64 * 1000;
 const RECONNECT_MS: u64 = RECONNECT_SECONDS as u64 * 1000;
 
+/// Connections lost this close together have most likely the same cause, such as
+/// a restarted proxy.
+const TOGETHER_MS: u64 = 2_000;
+
 pub const COLORS: [Color; 2] = [Color::White, Color::Black];
 
 /// How a match ends.
@@ -196,6 +200,9 @@ impl Room {
             return Some(Ending::ABORTED);
         }
         if self.left(now)[self.turn().index()] == 0 {
+            if self.vanished_together() {
+                return Some(Ending::ABORTED);
+            }
             self.game.time_out(self.turn());
             return self.game.outcome().map(Ending::from);
         }
@@ -204,8 +211,18 @@ impl Room {
             .filter(|c| self.away[c.index()].is_some())
             .min_by_key(|c| self.away[c.index()])?;
         let since = self.away[first_gone.index()]?;
-        (now.saturating_sub(since) >= RECONNECT_MS)
-            .then(|| self.lost_by(first_gone, EndReason::Abandoned))
+        (now.saturating_sub(since) >= RECONNECT_MS).then(|| {
+            if self.vanished_together() {
+                Ending::ABORTED
+            } else {
+                self.lost_by(first_gone, EndReason::Abandoned)
+            }
+        })
+    }
+
+    /// Whether both players are gone and neither can be said to have left first.
+    fn vanished_together(&self) -> bool {
+        matches!(self.away, [Some(white), Some(black)] if white.abs_diff(black) <= TOGETHER_MS)
     }
 
     /// `loser` gives up in some way. Before both have moved nobody loses.
