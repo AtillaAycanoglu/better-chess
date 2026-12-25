@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
+Son güncelleme: 25 Aralık 2026, sürüm 0.2.0.
 
 | Ana ekran | Maç | Koleksiyon |
 | --- | --- | --- |
@@ -10,12 +10,16 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 | --- | --- |
 | ![Rank](screenshots/profile-rank.png) | ![Profil özelleştirme](screenshots/profile-customize.png) |
 
+| Maç geçmişi | Maç tekrarı | İlk açılış |
+| --- | --- | --- |
+| ![Maç geçmişi](screenshots/matches.png) | ![Maç tekrarı](screenshots/review.png) | ![İlk açılış](screenshots/welcome.png) |
+
 ## Çalışanlar
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.
 - Beş seviyeli bilgisayar rakibi.
-- Ekranlar: Home, Play the computer, Play a friend, Play online, Match, Victory / Defeat / Draw, Collection, Settings,
-  Profile, Store, Get Crowns.
+- Ekranlar: Loading, Welcome, Home, Play the computer, Play a friend, Play online, Match, Victory / Defeat / Draw,
+  Collection, Settings, Profile, Matches, maç tekrarı, Store, Get Crowns.
 - Mağaza: sunucuya bağlıyken Crowns ile görünüm alınıyor, alınanlar takılıyor. Koleksiyonda alınmamış ürünler
   kilitli ve mağazayı açıyor. Paketler yalnızca sunucunun deneme kipinde, ücretsiz deneme olarak alınabiliyor.
   Sunucu adresi olmayan sürümde hiçbir şey satılmıyor, bütün görünümler serbest.
@@ -26,53 +30,51 @@ Son güncelleme: 24 Aralık 2026, sürüm 0.2.0.
 - Windows'ta kendi pencere şeridimiz: sürükleme, küçültme, kapatma. Pencere ekranın ölçeğine göre büyüyor.
 - Üç hamle efekti (Spark, Ice Shatter, Ink Splash), üç taş takımı, üç tahta.
 - Rank sistemi: 5 yerleştirme maçı, yedi kademe (Squire, Duelist, Vanguard, Warden, Champion, Warlord, Sovereign),
-  üç aylık sezonlar. Şu an yalnızca bilgisayara karşı maçlar sayılıyor. Kurallar `crates/ranking` içinde, sunucu da kullanacak.
+  üç aylık sezonlar. Bilgisayara karşı ve çevrimiçi rank ayrı tutuluyor;
+  çevrimiçi olanı sunucu hesaplıyor. Kurallar iki tarafta da `crates/ranking` içinden geliyor.
 - Profil: ad, 12 avatar, 8 renk, 10 çerçeve, 17 unvan, 6 afiş; istatistikler, puan grafiği, 16 başarım.
   Kilitli olanlar rank ya da başarımla açılıyor. Kimlik `identity.txt` dosyasında; rank, istatistik ve başarımlar
   her açılışta maç kaydından yeniden hesaplanıyor.
 - Sonuç ekranında puan değişimi, yükselme ve düşme, yeni başarımlar; ana ekranda oyuncu kartı.
-- Her biten maç `matches.txt` dosyasına kaydediliyor.
+- Her biten maç `matches.txt` dosyasına kaydediliyor, eskiler silinmiyor.
+- Matches: bütün maçlar, sekmeyle süzme, küçük tahtada adım adım bakma. REVIEW maçı büyük tahtada efekt ve sesle
+  yeniden oynatır; hamleye tıklama, otomatik oynatma, tahtayı çevirme ve ok tuşları var.
+- Loading gerçek ilerlemeyi gösteriyor: resimler ve kısa sesler hazır olunca kapanır, müziği beklemez.
+- Welcome yalnızca ilk açılışta çıkıyor. Cevap Settings'teki seviyeyi ve ilk rakibi belirliyor.
 - 13 ses ve 80 saniyelik müzik. Hepsini açılışta `crates/sounds` hesaplıyor, hazır kayıt yok.
 - Ayarlar, seçilen görünüm ve son maç seçimi diske kaydediliyor. Windows'ta
   `%APPDATA%\Better Chess\settings.txt`, Linux'ta `~/.config/Better Chess/settings.txt`.
 - Çevrimiçi oyunun sunucusu (`crates/server`, [belgesi](../crates/server/README.md)): hesap, arkadaş listesi, davet,
   rakip arama, saatli maç, yeniden bağlanma, rövanş, puan, Crowns ve mağaza. Henüz hiçbir yerde yayında değil.
 
-## Tasarımı hazır, kodu yok
-
-| Ekran | Tasarım | Not |
-| --- | --- | --- |
-| Loading, Welcome | [Loading](../design/png/Loading.png), [Welcome](../design/png/Welcome.png) | Welcome başlangıç seviyesini seçtiriyor |
-| Matches | [Matches](../design/png/Matches.png) | Maç geçmişi ve tekrar izleme |
-
-Menüde MATCHES şimdilik "Coming later" diyor.
-
 ## Tasarımdan bilerek ayrılan yerler
 
 - Pencere şeridinin solunda, tasarımda olmayan at simgesi ve kırmızı-mavi kesik var.
 - Linux ve macOS'ta pencere çubuğunu hâlâ işletim sistemi çiziyor. macroquad kenarlıksız pencere desteklemiyor,
-  Windows'ta çubuğu açılıştan hemen sonra `window.rs` kaldırıyor.
+  Windows'ta çubuğu pencere görünmeden önce `window.rs` kaldırıyor. Pencere, ilk kareler çizilene kadar ekranın üstünde bekliyor.
 - Sunucusuz sürümde koleksiyonda ve mağazada her şey açık, kilit ve fiyat yok.
 - Mağaza satın almadan önce bir kez soruyor. Crowns paketlerinde fiyat yerine durum yazıyor.
-- Sonuç ekranında Crowns yerine maçın sayıları, REVIEW MATCH yerine CHANGE RIVAL var.
+- Bilgisayara karşı maçın sonucunda Crowns yerine maçın sayıları var, düğmelere CHANGE RIVAL eklendi.
 - Steam bağlı olmadığı için Play a friend ekranında Steam arkadaşları yerine arkadaş kodu var.
 - Çevrimiçi rakip bulununca START MATCH'e basılmasa da maç 2,5 saniye sonra kendisi açılıyor.
+- Welcome'da "Learn the pieces as you play" yerine "Start against the easiest rival" yazıyor, çünkü öğreten bir bölüm yok.
+- Maç tekrarının ayrı tasarımı yoktu, Match ekranının düzeninde yapıldı. Saatler kaydedilmediği için yerinde sonuç yazıyor.
 
 ## Bilinen eksikler
 
 - Bilgisayar seviyelerinin puanları (700, 1000, 1350, 1700, 2050) tahmin, insanlara karşı ölçülmedi.
-- Maçın ortasında oyunu kapatmak yenilgi sayılmıyor, böylece puan kaybından kaçılabilir.
 - `identity.txt` ve `matches.txt` elle değiştirilebilir. Bilgisayara karşı rank bu yüzden yalnızca oyuncunun kendisi için.
 - 1. sezon 1 Ocak 2027'de başlar (`crates/ranking/src/season.rs`). O gün herkes yeniden yerleştirme oynar.
 - Sesler ölçülerek yapıldı, henüz kimse dinleyip beğendiğini söylemedi. Ses düzeyleri `crates/sounds/src/effects.rs`
   ve `music.rs` başındaki sabitlerde.
 - Oyun açıkken kulaklık takılıp çıkarılırsa ses yeni aygıta geçmeyebilir, oyunu yeniden açmak gerekir (quad-snd'nin sınırı).
 - Ekrana sığmayan pencere boyutu ekranın %90'ına küçülür: 1920x1080 ekranda en büyük seçenek 1728x972 olur.
-- Windows'un kendi çubuğu açılışta çok kısa bir an görünebilir.
-- Zayıf seviyeler oyun sonunu bitiremiyor: Knight kale ve şahla, Pawn vezir ve şahla mat edemiyor.
+- Açılıştaki beyaz çubuğun gittiği yalnızca Wine'da görüldü. Gerçek Windows'ta siyah bir parlama olursa
+  `window.rs` içindeki `HIDDEN_FRAMES` artırılmalı.
+- Pawn ve Knight, rakipte şahtan başka taş (örneğin bir piyon) varken kazanılmış oyunu hâlâ kaçırabiliyor. Düzeltmek bu
+  seviyeleri oyunun genelinde güçlendireceği için bırakıldı.
 - Linux'ta kenarlar tırtıklı, macroquad orada kenar yumuşatmayı açmıyor gibi görünüyor.
 - Windows sürümü imzasız, Windows açılışta uyarabilir.
-- Sunucudaki puan kuralı geçici (düz Elo). Yerine konacak tek dosya `crates/server/src/rating.rs`.
 - Sunucu yeniden başlarsa süren maçlar sonuçsuz kaybolur.
 - Crowns paketleri satın alınamaz, Steam ödemesi bağlı değil.
 
@@ -84,6 +86,7 @@ Menüde MATCHES şimdilik "Coming later" diyor.
 - Windows sürümü Wine altında açıldı, hamle yapıldı, pencere sürüklendi, küçültüldü ve kapatıldı. Gerçek bir Windows bilgisayarda henüz denenmedi.
 - Çevrimiçi oyun iki istemci ve gerçek sunucuyla aynı makinede denendi: arama, mat, rövanş, beraberlik teklifi, terk,
   kod ile arkadaş ekleme, davet, oyuncunun kopup dönmesi ve dönmemesi, sunucunun kapanıp açılması. İnternet üzerinden denenmedi.
+- Pawn ve Knight tek kalan şaha karşı 100'er konumda denendi: vezirle 100, kaleyle 99, tek piyonla 97 galibiyet.
 - Efektlerin hızı ve seviyelerin zorluğu gerçek oyuncularla denenmedi.
 - Seviyeler birbirine karşı: Knight-Pawn 36/40, Rook-Knight 19/20, Queen-Rook 10/10, King-Queen 6/6.
 
@@ -93,11 +96,9 @@ Menüde MATCHES şimdilik "Coming later" diyor.
 
 1. Oynayanların yorumuna göre efekt sürelerini (`effects.rs` başındaki sabitler) ve seviyeleri ayarla.
 2. Oyunun sahibinin yorumuna göre sesleri ve müziği düzelt.
-3. Welcome ekranını yap.
-4. Maçları kaydet, Matches ekranını yap.
-5. Steam bağlantısı, ardından arkadaşla oyun.
-6. Sunucu: çevrimiçi eşleşme, puan, bakiye. `chess-core` sunucuda da hamleleri doğrulamak için hazır.
-7. Crowns paketleri için Steam ödemesi.
+3. Sunucuyu bir makineye kur (`crates/server/README.md`), oyunu onun adresiyle derle.
+4. Steam: hesapla giriş, Steam arkadaşları.
+5. Crowns paketleri için Steam ödemesi.
 
 ## Geliştirme ortamı notları
 

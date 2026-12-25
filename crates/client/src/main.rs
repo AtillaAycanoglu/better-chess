@@ -88,11 +88,12 @@ async fn main() {
     let mut saved = profile;
     let mut history = History::load();
     let (mut unfinished, left) = Unfinished::open(&history);
+    // Said once the loading screen is gone.
+    let mut left_match = left.is_some();
     if let Some(record) = left {
         if let Err(error) = history.add(record) {
             eprintln!("could not save the match that was left: {error}");
         }
-        ui.toast("The match you left was counted as a loss");
     }
     report(unfinished.clear());
     let mut player = load_player(&history);
@@ -148,6 +149,9 @@ async fn main() {
                     && std::env::var("BC_SCREEN").is_ok_and(|name| name == "loading");
                 if s.frame(&mut ui, &mut art, audio.arrived()) && !stay {
                     view = first_view(&profile, &wardrobe, &history);
+                    if std::mem::take(&mut left_match) {
+                        ui.toast("The match you left was counted as a loss");
+                    }
                 }
                 None
             }
@@ -223,7 +227,7 @@ async fn main() {
                     _ => View::Matches(Box::new(Matches::new(&history, None))),
                 };
             }
-            Some(Screen::Review) => view = review(view, &history, &dressed),
+            Some(Screen::Review) => view = review(view, &history, &dressed, player.identity.name),
             None => {}
         }
         net.set_identity(shown_identity(&player));
@@ -345,18 +349,18 @@ fn load_player(history: &History) -> Player {
 }
 
 /// The replay of the match that `view` is about.
-fn review(view: View, history: &History, profile: &Profile) -> View {
+fn review(view: View, history: &History, profile: &Profile, name: Name) -> View {
     let matches = match view {
         View::Matches(matches) => matches,
         View::Result(_, done) => {
             let done = done.0;
             let matches = Matches::new(history, Some(&done.record));
-            return View::Review(Box::new(Review::new(done, profile)), Box::new(matches));
+            return View::Review(Box::new(Review::new(done, profile, name)), Box::new(matches));
         }
         other => return other,
     };
     match matches.picked().cloned() {
-        Some(done) => View::Review(Box::new(Review::new(done, profile)), matches),
+        Some(done) => View::Review(Box::new(Review::new(done, profile, name)), matches),
         None => View::Matches(matches),
     }
 }
@@ -410,6 +414,7 @@ fn first_view(profile: &Profile, wardrobe: &Wardrobe, history: &History) -> View
                     View::Matches(Box::new(Matches::new(history, None))),
                     history,
                     &dressed,
+                    Name::default(),
                 );
             }
             "victory" => return done(mate, Color::White),

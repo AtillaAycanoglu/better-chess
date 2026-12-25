@@ -90,7 +90,7 @@ WantedBy=multi-user.target
 
 ## Kalan işler
 
-- **Puan:** Şimdilik düz Elo. Gerçek kurallar gelince yalnızca `src/rating.rs` değişecek.
+- **Puan:** Glicko-1, kademeler ve sezonlar `crates/ranking` içinden (`ranking::play`). İstemci bilgisayara karşı maçlarda aynı kuralları kullanıyor.
 - **Steam ile giriş:** Şimdi hesap, oyunun ilk açılışta aldığı gizli anahtardır. Steam için protokoldeki `Auth`
   seçeneklerine Steam bileti eklenmeli, sunucu bileti Steam'e sormalı ve Steam kimliğini hesaba yazmalı (yeni bir sütun).
   Uygulama numarası ve yayıncı anahtarı gerekir. Eski anahtarlı hesapların nasıl bağlanacağı da kararlaştırılmalı.
@@ -104,7 +104,7 @@ WantedBy=multi-user.target
 
 - `hub.rs`: bütün kararlar. Ağı ve gerçek saati bilmez, zaman dışarıdan verilir; testler bu yüzden beklemez.
 - `room.rs`: tek maç, saatleri ve beraberlik teklifleri
-- `db.rs`, `schema.sql`: veritabanı. `rewards.rs`: maç ödülü. `rating.rs`: puan. `payments.rs`: paket satışı
+- `db.rs`, `schema.sql`: veritabanı. `rewards.rs`: maç ödülü. `payments.rs`: paket satışı
 - `lib.rs`: soketler. `main.rs`: seçenekler
 
 ```

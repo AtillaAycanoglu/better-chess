@@ -12,6 +12,7 @@ use crate::settings::{Profile, Settings};
 use crate::theme::{self, Loadout};
 use crate::ui::{Align, Ui, Weight};
 use macroquad::prelude::*;
+use ranking::Name;
 
 /// Seconds from one move to the next while the match plays by itself.
 const PLAY_TIME: f32 = 1.1;
@@ -22,6 +23,8 @@ const LIST: Rect = Rect { x: PANEL_X, y: 184.0, w: 576.0, h: 292.0 };
 
 pub struct Review {
     done: FinishedMatch,
+    /// What the player calls themselves.
+    name: Name,
     /// How many moves have been played on the board.
     ply: usize,
     place: Place,
@@ -37,12 +40,13 @@ pub struct Review {
 }
 
 impl Review {
-    pub fn new(done: FinishedMatch, profile: &Profile) -> Review {
+    pub fn new(done: FinishedMatch, profile: &Profile, name: Name) -> Review {
         let Profile { settings, loadout, .. } = *profile;
         let player = done.record.player;
         let turns = done.game.moves().len().div_ceil(2);
         Review {
             done,
+            name,
             ply: 0,
             place: Place::big(player),
             loadout,
@@ -177,7 +181,7 @@ impl Review {
             art::draw(&self.strips[i], Rect::new(PANEL_X, top, 576.0, STRIP_H), WHITE);
             let left = PANEL_X + 150.0;
             let (name, strength) = if side == player {
-                ("YOU".to_owned(), None)
+                (self.name.to_string(), None)
             } else {
                 (who(&record.rival), strength(&record.rival))
             };
