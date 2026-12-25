@@ -1,11 +1,11 @@
 //! Everything that outlives the server, in one SQLite file.
 
 use crate::random;
-use crate::rewards::{reward, Case, COUNTED_MATCHES_PER_PAIR};
+use crate::rewards::{reward, Case};
 use chess_core::Color;
 use protocol::{
     Account, EndReason, Item, MatchId, PlayerCard, PlayerId, Problem, RatingChange, Reward,
-    START_CROWNS,
+    COUNTED_MATCHES_PER_PAIR, START_CROWNS,
 };
 use ranking::{Identity, Name, Score, Season, Standing};
 use rusqlite::types::Type;

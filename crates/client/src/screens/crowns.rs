@@ -9,7 +9,8 @@ use crate::wardrobe::{Purchase, Wardrobe};
 use crate::{nav, nav::Tab, theme};
 use macroquad::prelude::*;
 use protocol::{
-    Item, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, MIN_PAID_PLIES, PACKS, PAID_MATCHES_PER_DAY,
+    Item, COUNTED_MATCHES_PER_PAIR, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, MIN_PAID_PLIES,
+    PACKS, PAID_MATCHES_PER_DAY,
 };
 
 const LEFT: f32 = 40.0;
@@ -147,10 +148,13 @@ fn earning(ui: &Ui, closed: bool) {
     let moves = MIN_PAID_PLIES / 2;
     let lines = [
         "Only online matches against strangers pay Crowns,".to_owned(),
-        format!("up to {PAID_MATCHES_PER_DAY} a day. Each side must make {moves} moves."),
+        format!(
+            "{PAID_MATCHES_PER_DAY} a day, {COUNTED_MATCHES_PER_PAIR} of them with the same rival."
+        ),
+        format!("Each side must make at least {moves} moves."),
         if closed { "Online play is not open yet.".to_owned() } else { String::new() },
     ];
-    for (line, y) in lines.iter().zip([514.0, 536.0, 566.0]) {
+    for (line, y) in lines.iter().zip([514.0, 536.0, 558.0, 584.0]) {
         ui.text_mid(line, LEFT, y, 17.0, Weight::Medium, theme::FAINT, Align::Left);
     }
 }

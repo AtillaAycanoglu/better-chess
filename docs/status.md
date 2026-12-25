@@ -14,6 +14,10 @@ Son güncelleme: 25 Aralık 2026, sürüm 0.3.0.
 | --- | --- | --- |
 | ![Maç geçmişi](screenshots/matches.png) | ![Maç tekrarı](screenshots/review.png) | ![İlk açılış](screenshots/welcome.png) |
 
+| Çevrimiçi eşleşme | Çevrimiçi sonuç | Mağaza |
+| --- | --- | --- |
+| ![Çevrimiçi eşleşme](screenshots/online.png) | ![Çevrimiçi sonuç](screenshots/online-result.png) | ![Mağaza](screenshots/store.png) |
+
 ## Çalışanlar
 
 - Bütün satranç kuralları: rok, geçerken alma, terfi, mat, pat, üç tekrar, elli hamle, yetersiz taş, süre bitmesi.

@@ -685,7 +685,8 @@ impl Hub {
         }
         let id = self.next_match;
         self.next_match += 1;
-        self.rooms.insert(id, Room::new(id, players, minutes, rated, now.ms, now.unix));
+        let cards = [self.db.card(players[0])?, self.db.card(players[1])?];
+        self.rooms.insert(id, Room::new(id, cards.each_ref(), minutes, rated, now.ms, now.unix));
         for (color, player) in COLORS.into_iter().zip(players) {
             self.seated.insert(player, id);
             self.changed.insert(player);

@@ -681,6 +681,7 @@ fn staying_away_loses() {
     };
     assert_eq!((*playing, state.id, over.reason), (Some(id), id, EndReason::Abandoned));
     assert_eq!((account.crowns, over.reward), (START_CROWNS, Reward::default()));
+    assert_eq!(state.rival.points(), 1200, "as before the match");
     // A ping may have crossed the result on its way.
     w.send(&white, C::Ping);
     w.lose(&white);

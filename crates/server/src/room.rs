@@ -6,6 +6,7 @@ use protocol::{
     EndReason, MatchId, MatchOver, MatchState, PlayerCard, PlayerId, FIRST_MOVE_SECONDS,
     RECONNECT_SECONDS,
 };
+use ranking::Standing;
 
 const FIRST_MOVE_MS: u64 = FIRST_MOVE_SECONDS as u64 * 1000;
 const RECONNECT_MS: u64 = RECONNECT_SECONDS as u64 * 1000;
@@ -60,6 +61,8 @@ pub struct Room {
     pub players: [PlayerId; 2],
     pub minutes: u32,
     pub rated: bool,
+    /// How the players stood before the match.
+    pub standings: [Standing; 2],
     /// Unix seconds, for the log.
     pub started: u64,
     pub game: Game,
@@ -77,7 +80,7 @@ pub struct Room {
 impl Room {
     pub fn new(
         id: MatchId,
-        players: [PlayerId; 2],
+        [white, black]: [&PlayerCard; 2],
         minutes: u32,
         rated: bool,
         now: u64,
@@ -85,7 +88,8 @@ impl Room {
     ) -> Room {
         Room {
             id,
-            players,
+            players: [white.id, black.id],
+            standings: [white.standing, black.standing],
             minutes,
             rated,
             started,
@@ -138,6 +142,7 @@ impl Room {
     }
 
     pub fn state(&self, you: Color, rival: PlayerCard, now: u64) -> MatchState {
+        let rival = PlayerCard { standing: self.standings[you.other().index()], ..rival };
         MatchState {
             id: self.id,
             you: you.into(),

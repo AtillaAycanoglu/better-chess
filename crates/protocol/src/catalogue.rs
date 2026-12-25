@@ -72,3 +72,6 @@ pub const CROWNS_FIRST_WIN: u32 = 50;
 pub const MIN_PAID_PLIES: usize = 10;
 /// Matches that pay in one day.
 pub const PAID_MATCHES_PER_DAY: u32 = 20;
+/// Matches of the same two players that pay and change ratings on one day. They
+/// could otherwise trade wins by rematches all day.
+pub const COUNTED_MATCHES_PER_PAIR: u32 = 3;

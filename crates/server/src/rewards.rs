@@ -1,12 +1,9 @@
 //! What a rated match pays. The amounts are in `protocol`'s catalogue.
 
 use protocol::{
-    Reward, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, MIN_PAID_PLIES, PAID_MATCHES_PER_DAY,
+    Reward, COUNTED_MATCHES_PER_PAIR, CROWNS_FINISH, CROWNS_FIRST_WIN, CROWNS_WIN, MIN_PAID_PLIES,
+    PAID_MATCHES_PER_DAY,
 };
-
-/// Matches of the same two players that pay and change ratings on one day. They
-/// could otherwise trade wins by rematches all day.
-pub const COUNTED_MATCHES_PER_PAIR: u32 = 3;
 
 /// Everything that decides the reward of one player.
 #[derive(Clone, Copy, Debug)]
